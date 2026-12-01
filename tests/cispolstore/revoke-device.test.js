@@ -26,7 +26,7 @@ let f = 0; const ok = (n, c, x = '') => { console.log((c ? 'PASS ' : 'FAIL ') + 
   ok('each phone has its own device id', new Set([idA, idB, idC]).size === 3 && await A.evaluate(ids => ids.every(i => App.db.devices.some(d => d.id === i)), [idA, idB, idC]));
   // the manager screen
   await A.evaluate(() => App.actions.syncdev()); await A.waitForTimeout(300);
-  let t = await A.innerText('#dlg'); ok('screen lists the 3 devices, the current one marked', (t.match(/Autorisé/g) || []).length === 3 && /cet appareil/.test(t) && /Révoquer/.test(t) && /reste hors connexion/.test(t));
+  let t = await A.innerText('#dlg'); ok('screen lists the 3 devices, the current one marked', (t.match(/Autorisé(?!s)/g) || []).length === 3 && /cet appareil/.test(t) && /Révoquer/.test(t) && /reste hors connexion/.test(t));
   ok('the current phone cannot be revoked (no button on it)', await A.locator('#dlg [data-act=syncrevoke]').count() === 2);
   await A.evaluate(id => App.actions.syncrename({ id }), idB); await A.waitForTimeout(300);
   ok('a device can be renamed', await A.evaluate(id => App.db.devices.find(d => d.id === id).name === 'Téléphone de Vic', idB));
