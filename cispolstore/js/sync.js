@@ -188,11 +188,12 @@
   // The manager picks a new passphrase: the server replaces the access token and the data re-encrypted with the new key in one step (cispol_rekey, see sync/supabase.sql).
   // The other phones are then refused ("phrase secrète incorrecte ou changée") until someone types the new passphrase on each of them (S.repass).
   // A phone that only knows the old passphrase can no longer read or write anything.
-  S.rekey = async (oldPass, newPass) => {
+  // opts.stored: the old passphrase is unknown (never noted): this phone is already connected, so its stored access key proves the right to change it (the caller asks for the manager's PIN first)
+  S.rekey = async (oldPass, newPass, opts = {}) => {
     if (!cfg) throw new Error('Synchronisation non configurée');
     if (newPass.length < 8) throw new Error('La nouvelle phrase doit contenir au moins 8 caractères');
-    if (newPass === oldPass) throw new Error("La nouvelle phrase doit être différente de l'ancienne");
-    if ((await derive(cfg.ws, oldPass)).token !== cfg.token) throw new Error("L'ancienne phrase secrète est incorrecte");
+    if (!opts.stored && newPass === oldPass) throw new Error("La nouvelle phrase doit être différente de l'ancienne");
+    if (!opts.stored && (await derive(cfg.ws, oldPass)).token !== cfg.token) throw new Error("L'ancienne phrase secrète est incorrecte");
     const sum = await S.now();                                           // freshest data first (and a revoked phone stops here)
     if (S.status !== 'idle') throw new Error(S.error || sum || 'Synchronisez d\'abord cet appareil');
     if (!cfg) throw new Error('Appareil révoqué');
@@ -210,7 +211,7 @@
         }
         if (res.ok) {
           cfg.key = nk.key; cfg.token = nk.token; cfg.version = res.version; cfg.base = canon(now); cfg.last = Date.now(); saveCfg(); dirty = false; S.forbidden = false; setStatus('idle');
-          if (App.secLog) App.secLog('a changé la phrase secrète de synchronisation');
+          if (App.secLog) App.secLog(opts.stored ? 'a changé la phrase secrète de synchronisation sans l\'ancienne (confirmé par le code PIN)' : 'a changé la phrase secrète de synchronisation');
           return 'Phrase secrète changée';
         }
         busy = false; const r = await S.now(); busy = true;                 // another phone sent something in the meantime: merge it and try again
@@ -219,6 +220,28 @@
       throw new Error('Un autre appareil synchronise en même temps, réessayez');
     } finally { busy = false; }
   };
+  // asks the manager's PIN again (3 wrong codes: waiting time that doubles); without any PIN on this device, a plain confirmation
+  const RKF = 'cispol.rkfail', tmx = n => n >= 60 ? `${Math.floor(n / 60)} min ${String(n % 60).padStart(2, '0')} s` : `${n} s`;
+  const rkGet = () => { try { return JSON.parse(localStorage.getItem(RKF)) || { n: 0, until: 0 }; } catch (e) { return { n: 0, until: 0 }; } };
+  const rkSet = o => { try { if (o) localStorage.setItem(RKF, js(o)); else localStorage.removeItem(RKF); } catch (e) {} };
+  const pinHolders = () => App.multi && App.multi() ? App.users().filter(u => u.role === 'admin' && u.active !== false && u.pin) : (App.db.settings.pin ? [{ name: 'Administrateur', pin: App.db.settings.pin }] : []);
+  const confirmPin = what => new Promise(res => {
+    if (!pinHolders().length) return res(App.confirm(`Aucun code PIN n'est défini sur cet appareil. ${what}`));
+    let d = $('rkdlg'); if (!d) { d = document.createElement('dialog'); d.id = 'rkdlg'; document.body.appendChild(d); }
+    d.innerHTML = `<form method="dialog"><h3>Confirmez avec votre code PIN</h3><p>${esc(what)}</p>
+      <div class="fld"><label class="l" for="rk_pin">Code PIN de l'administrateur</label><input id="rk_pin" type="password" inputmode="numeric" maxlength="8" autocomplete="off"></div><p class="warn" id="rk_msg"></p>
+      <div class="end"><button type="button" class="btn sec" id="rk_no">Annuler</button><button class="btn" id="rk_ok">Confirmer</button></div></form>`;
+    const msg = t => { $('rk_msg').textContent = t; }; let done = false; const fin = v => { if (!done) { done = true; res(v); } };
+    d.addEventListener('close', () => fin(false), { once: true });
+    $('rk_no').onclick = () => d.close();
+    d.querySelector('form').onsubmit = async e => { e.preventDefault();
+      const f = rkGet(), left = Math.ceil((f.until - Date.now()) / 1000); if (left > 0) return msg(`Trop d'essais : patientez ${tmx(left)}`);
+      const pin = $('rk_pin').value; if (!pin) return; let ok = false;
+      for (const u of pinHolders()) if (await App.hash(u.pin.salt + pin) === u.pin.hash) { ok = true; break; }
+      if (!ok) { const n = f.n + 1; rkSet({ n, until: n >= 3 ? Date.now() + Math.min(3600, 30 * 2 ** (n - 3)) * 1000 : 0 }); if (App.secLog) App.secLog(`Code PIN incorrect lors du changement de la phrase secrète (essai ${n})`, { fail: 1 }); $('rk_pin').value = ''; return msg(n < 3 ? `Code incorrect (${3 - n} essai(s) avant blocage)` : 'Trop d\'essais : patientez un moment'); }
+      rkSet(null); fin(true); d.close(); };
+    d.showModal(); setTimeout(() => $('rk_pin') && $('rk_pin').focus(), 50);
+  });
   // On another phone: type the new passphrase (the Supabase address, key and space name stay the same)
   S.repass = async pass => {
     if (!cfg) throw new Error('Synchronisation non configurée');
@@ -280,19 +303,23 @@
         <li>Révoquez d'abord le téléphone perdu (« Appareils connectés »).</li>
         <li>Une mise à jour du script SQL de Supabase est nécessaire une fois : <button type="button" class="btn sm sec" data-act="syncsql">📋 Copier le script SQL</button>, puis SQL Editor → collez → Run.</li>
         <li>Ensuite <b>chaque autre téléphone</b> sera refusé jusqu'à ce que vous y saisissiez la nouvelle phrase (Réglages → Synchronisation → « Saisir la nouvelle »).</li></ul></div>
-       <label class="l" for="f_op">Ancienne phrase secrète</label><input id="f_op" type="password" autocomplete="off">
+       <div id="f_opw"><label class="l" for="f_op">Ancienne phrase secrète</label><input id="f_op" type="password" autocomplete="off"></div>
+       <label class="l" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" id="f_unk" style="width:auto;margin-top:3px"><span>Je ne connais pas l'ancienne phrase. Ce téléphone est déjà connecté : je confirme avec mon code PIN.</span></label>
        <label class="l" for="f_np">Nouvelle phrase secrète (8 caractères minimum)</label><input id="f_np" type="password" autocomplete="off">
        <label class="l" for="f_np2">Répétez la nouvelle phrase</label><input id="f_np2" type="password" autocomplete="off">
        <p class="warn" style="font-size:13px">🔑 <b>Notez la nouvelle phrase</b> : elle ne peut pas être récupérée. Le nom de l'espace ne change pas.</p>
        <p id="f_msg" class="warn"></p>`,
       () => {
-        const msg = $('f_msg'), btn = $('dok'); msg.textContent = '';
+        const msg = $('f_msg'), btn = $('dok'), unk = $('f_unk').checked; msg.textContent = '';
         if ($('f_np').value !== $('f_np2').value) { msg.textContent = 'Les deux nouvelles phrases ne sont pas identiques'; return false; }
+        if ($('f_np').value.length < 8) { msg.textContent = 'La nouvelle phrase doit contenir au moins 8 caractères'; return false; }
         btn.disabled = true; btn.textContent = 'Changement…';
-        S.rekey($('f_op').value, $('f_np').value).then(r => { App.close(); App.toast(r); App.refresh(); })
+        (unk ? confirmPin('Changer la phrase secrète sans connaître l\'ancienne. Seul ce téléphone, déjà connecté, peut le faire.').then(ok => { if (!ok) throw new Error('Changement annulé'); return S.rekey('', $('f_np').value, { stored: true }); }) : S.rekey($('f_op').value, $('f_np').value))
+          .then(r => { App.close(); App.toast(r); App.refresh(); })
           .catch(e => { msg.textContent = e.message; btn.disabled = false; btn.textContent = 'Changer'; });
         return false;
       }, 'Changer');
+    const unkBox = $('f_unk'); if (unkBox) unkBox.onchange = () => { $('f_opw').hidden = unkBox.checked; };
   };
   App.actions.syncrepass = () => {
     if (!cfg) return;
