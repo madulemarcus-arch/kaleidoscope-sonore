@@ -102,9 +102,16 @@
   const guessName = () => { const u = navigator.userAgent || '', m = /Android[^;]*;\s*([^)]+?)\s*(?:Build|\))/.exec(u), os = /iPhone|iPad/.test(u) ? 'iPhone' : m ? m[1] : /Android/.test(u) ? 'Android' : /Windows/.test(u) ? 'Windows' : /Mac/.test(u) ? 'Mac' : /Linux/.test(u) ? 'Linux' : 'Appareil';
     const who = App.me && App.me() ? App.me().name : ''; return os + (who && who !== 'Administrateur' ? ' · ' + who : ''); };
   App.devices = () => (App.db.devices = App.db.devices || []);
+  // how many phones are connected (seen in the last 24 h) and up to date (running the newest version known among the devices)
+  const bnum = b => +String(b || '').replace(/\D/g, '') || 0;
+  App.devStats = () => {
+    const all = App.devices(), l = all.filter(d => !d.revoked), now = Date.now(), latest = Math.max(bnum(App.BUILD), ...l.map(d => bnum(d.build)));
+    const upToDate = l.filter(d => bnum(d.build) === latest).length;
+    return { total: l.length, revoked: all.length - l.length, active: l.filter(d => now - (d.seen || 0) < 24 * 3600e3).length, upToDate, late: l.length - upToDate, unknown: l.filter(d => !d.build).length, latest: 'v' + latest };
+  };
   const ensureSelf = () => { const l = App.devices(), id = devId(); let d = l.find(x => x.id === id), ch = false;
-    if (!d) { d = { id, name: guessName(), first: Date.now(), seen: Date.now(), revoked: 0 }; l.push(d); ch = true; }
-    else if (Date.now() - (d.seen || 0) > 6 * 3600e3) { d.seen = Date.now(); ch = true; }
+    if (!d) { d = { id, name: guessName(), first: Date.now(), seen: Date.now(), revoked: 0, build: App.BUILD }; l.push(d); ch = true; }
+    else { if (d.build !== App.BUILD) { d.build = App.BUILD; ch = true; } if (Date.now() - (d.seen || 0) > 6 * 3600e3) { d.seen = Date.now(); ch = true; } }
     return ch; };
   App.wipeDevice = () => {   // erase everything of this app on this phone, keep only the device id (so a revoked phone stays revoked)
     cfg = null; window.__wiped = true; App.save = () => {}; App.afterSave = () => {};
@@ -262,8 +269,8 @@
     const row = (t, s, b) => `<div class="item"><div class="grow"><b>${t}</b><small style="white-space:normal">${s}</small></div>${b || ''}</div>`;
     return `<h2 class="sec">Synchronisation entre appareils</h2><div class="list">
       ${row('État', `<b class="${cls}">${st}</b>${S.error ? ' · ' + esc(S.error) : ''}${cfg ? `<br>Espace « ${esc(cfg.ws)} » · dernière synchronisation : ${when}` : '<br>Utilisez la même application sur plusieurs téléphones ou ordinateurs.'}`, cfg ? '<button class="btn sm" data-act="syncnow">Synchroniser</button>' : '<button class="btn sm" data-act="syncsetup">Configurer</button>')}
-      ${cfg && S.forbidden ? row('⚠️ Phrase secrète changée ?', 'Cet appareil n\'est plus accepté : la phrase secrète a probablement été changée. Saisissez la nouvelle (la même URL, la même clé et le même nom d\'espace).', '<button class="btn sm" data-act="syncrepass">Saisir la nouvelle</button>') : ''}
-      ${cfg ? row('Appareils connectés', `${App.devices().filter(d => !d.revoked).length} autorisé(s), ${App.devices().filter(d => d.revoked).length} révoqué(s). Pour un téléphone perdu ou volé.`, '<button class="btn sm sec" data-act="syncdev">Gérer</button>') : ''}
+      ${cfg && S.forbidden ? row('⚠️ Phrase changée ?', 'Cet appareil n\'est plus accepté : la phrase secrète a probablement été changée. Saisissez la nouvelle (la même URL, la même clé et le même nom d\'espace).', '<button class="btn sm" data-act="syncrepass">Saisir la nouvelle</button>') : ''}
+      ${cfg ? row('Appareils connectés', (() => { const v = App.devStats(), n = (t, c) => `<span style="font-weight:700${c ? ';color:var(--' + c + ')' : ''}">${t}</span>`; return `${n(v.total)} autorisé(s) · ${n(v.active)} vu(s) dans les dernières 24 h<br>${n(v.upToDate + ' à jour (' + v.latest + ')', 'ok')}${v.late ? ' · ' + n(v.late + ' à mettre à jour', 'warn') : ''}${v.revoked ? ' · ' + v.revoked + ' révoqué(s)' : ''}`; })(), '<button class="btn sm sec" data-act="syncdev">Gérer</button>') : ''}
       ${cfg ? row('Phrase secrète', 'À changer si elle a été vue par quelqu\'un qui ne doit plus accéder aux données (téléphone perdu, employé parti).', '<button class="btn sm sec" data-act="syncpass">Changer</button>') : ''}
       ${cfg ? row('Réglages', 'Données chiffrées avant l\'envoi. Chaque appareil garde son propre PIN.', '<button class="btn sm sec" data-act="syncshow">Afficher les paramètres</button><button class="btn sm del" data-act="syncoff">Déconnecter</button>') : ''}</div>`;
   };
@@ -272,8 +279,10 @@
     const me = devId(), l = App.devices().slice().sort((a, b) => (b.seen || 0) - (a.seen || 0));
     const row = d => { const st = d.revoked ? (d.wiped ? `<span class="pill bad">Effacé le ${new Date(d.wiped).toLocaleDateString('fr-FR')}</span>` : '<span class="pill warn">Révoqué : sera effacé au prochain passage en ligne</span>') : '<span class="pill ok">Autorisé</span>';
       const acts = d.id === me ? '' : d.revoked ? (d.wiped ? '' : `<button class="btn sm sec" data-act="syncrestore" data-id="${d.id}">Rétablir</button>`) : `<button class="btn sm del" data-act="syncrevoke" data-id="${d.id}">Révoquer</button>`;
-      return `<div class="card" style="margin:0 0 8px"><div class="spread"><b>${esc(d.name)}${d.id === me ? ' <small class="mut">(cet appareil)</small>' : ''}</b>${st}</div><div class="mut" style="font-size:13px;margin:4px 0">Vu ${ago(d.seen)} · ajouté le ${new Date(d.first || 0).toLocaleDateString('fr-FR')}</div><div class="bar"><button class="btn sm sec" data-act="syncrename" data-id="${d.id}">Renommer</button>${acts}</div></div>`; };
-    App.modal('Appareils connectés', `${l.map(row).join('') || '<p class="mut">Aucun appareil enregistré.</p>'}
+      const vs = App.devStats(), vp = d.revoked ? '' : !d.build ? '<span class="pill warn">Version inconnue · à mettre à jour</span>' : bnum(d.build) === bnum(vs.latest) ? `<span class="pill ok">${esc(d.build)} · à jour</span>` : `<span class="pill warn">${esc(d.build)} · à mettre à jour</span>`;
+      return `<div class="card" style="margin:0 0 8px"><div class="spread"><b>${esc(d.name)}${d.id === me ? ' <small class="mut">(cet appareil)</small>' : ''}</b>${st}</div>${vp ? `<div style="margin:6px 0 0">${vp}</div>` : ''}<div class="mut" style="font-size:13px;margin:4px 0">Vu ${ago(d.seen)} · ajouté le ${new Date(d.first || 0).toLocaleDateString('fr-FR')}</div><div class="bar"><button class="btn sm sec" data-act="syncrename" data-id="${d.id}">Renommer</button>${acts}</div></div>`; };
+    const vs0 = App.devStats();
+    App.modal('Appareils connectés', `<div class="card" style="margin:0 0 10px"><div class="grid"><div class="stat"><small>Autorisés</small><b>${vs0.total}</b></div><div class="stat"><small>Vus dans les 24 h</small><b>${vs0.active}</b></div><div class="stat"><small>À jour (${vs0.latest})</small><b class="ok">${vs0.upToDate}</b></div><div class="stat"><small>À mettre à jour</small><b class="${vs0.late ? 'bad' : 'ok'}">${vs0.late}</b></div></div></div>${l.map(row).join('') || '<p class="mut">Aucun appareil enregistré.</p>'}
       <p class="mut" style="font-size:13px">Téléphone perdu ou volé : touchez <b>Révoquer</b>. Dès qu'il se reconnecte à internet, il efface ses données et plus rien n'est envoyé. <b>S'il reste hors connexion, il n'est pas atteint</b> : gardez alors le chiffrement par mot de passe activé sur chaque téléphone, et changez les codes PIN des profils concernés.</p>
       <p class="mut" style="font-size:13px">Tous les téléphones doivent être à jour pour que la révocation soit transmise.</p>`);
   };
@@ -302,7 +311,7 @@
       `<div class="card" style="font-size:14px"><b>Avant de commencer</b><ul style="margin:6px 0 0;padding-left:18px">
         <li>Révoquez d'abord le téléphone perdu (« Appareils connectés »).</li>
         <li>Une mise à jour du script SQL de Supabase est nécessaire une fois : <button type="button" class="btn sm sec" data-act="syncsql">📋 Copier le script SQL</button>, puis SQL Editor → collez → Run.</li>
-        <li>Ensuite <b>chaque autre téléphone</b> sera refusé jusqu'à ce que vous y saisissiez la nouvelle phrase (Réglages → Synchronisation → « Saisir la nouvelle »).</li></ul></div>
+        <li>Ensuite <b>chaque autre téléphone</b> sera refusé jusqu'à ce que vous y saisissiez la nouvelle phrase (Paramètres → Synchronisation entre appareils → « Saisir la nouvelle »).</li></ul></div>
        <div id="f_opw"><label class="l" for="f_op">Ancienne phrase secrète</label><input id="f_op" type="password" autocomplete="off"></div>
        <label class="l" style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" id="f_unk" style="width:auto;margin-top:3px"><span>Je ne connais pas l'ancienne phrase. Ce téléphone est déjà connecté : je confirme avec mon code PIN.</span></label>
        <label class="l" for="f_np">Nouvelle phrase secrète (8 caractères minimum)</label><input id="f_np" type="password" autocomplete="off">
