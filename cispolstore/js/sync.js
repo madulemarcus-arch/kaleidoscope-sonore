@@ -25,8 +25,8 @@
     return { key: toB64(bits.slice(0, 32)), token: [...bits.slice(32)].map(b => b.toString(16).padStart(2, '0')).join('') };
   };
   const aes = k => crypto.subtle.importKey('raw', fromB64(k), 'AES-GCM', false, ['encrypt', 'decrypt']);
-  const seal = async obj => {
-    const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aes(cfg.key), te.encode(js(obj))));
+  const seal = async (obj, key) => {
+    const iv = crypto.getRandomValues(new Uint8Array(12)), ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aes(key || cfg.key), te.encode(js(obj))));
     const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return toB64(out);
   };
   const open = async blob => { const u = fromB64(blob); return JSON.parse(td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(0, 12) }, await aes(cfg.key), u.slice(12)))); };
@@ -153,11 +153,12 @@
         if (res.ok) { cfg.version = res.version; cfg.base = canon(now); dirty = false; S.summary = changed ? 'Échangé avec les autres appareils' : 'Envoyé'; break; }
         if (attempt === 3) throw new Error('Un autre appareil synchronise en même temps, réessayez');
       }
-      cfg.last = Date.now(); saveCfg(); setStatus('idle');
+      cfg.last = Date.now(); saveCfg(); S.forbidden = false; setStatus('idle');
       if (changed && !App.locked && !document.getElementById('dlg').open) App.refresh();
       else if (App.state.view === 'settings' && !document.getElementById('dlg').open) App.refresh();
     } catch (e) {
-      setStatus(e.offline || !navigator.onLine ? 'offline' : 'error', e.forbidden ? 'phrase secrète incorrecte' : e.message);
+      S.forbidden = !!e.forbidden;
+      setStatus(e.offline || !navigator.onLine ? 'offline' : 'error', e.forbidden ? 'phrase secrète incorrecte ou changée' : e.message);
       S.summary = ICONS[S.status][1] + (S.error ? ' : ' + S.error : '');
     } finally { busy = false; }
     return S.summary;
@@ -183,6 +184,52 @@
   };
   S.disconnect = () => { cfg = null; try { localStorage.removeItem(CKEY); } catch (e) {} setStatus('off'); S.summary = ''; };
 
+  // ---------- Changing the passphrase ----------
+  // The manager picks a new passphrase: the server replaces the access token and the data re-encrypted with the new key in one step (cispol_rekey, see sync/supabase.sql).
+  // The other phones are then refused ("phrase secrète incorrecte ou changée") until someone types the new passphrase on each of them (S.repass).
+  // A phone that only knows the old passphrase can no longer read or write anything.
+  S.rekey = async (oldPass, newPass) => {
+    if (!cfg) throw new Error('Synchronisation non configurée');
+    if (newPass.length < 8) throw new Error('La nouvelle phrase doit contenir au moins 8 caractères');
+    if (newPass === oldPass) throw new Error("La nouvelle phrase doit être différente de l'ancienne");
+    if ((await derive(cfg.ws, oldPass)).token !== cfg.token) throw new Error("L'ancienne phrase secrète est incorrecte");
+    const sum = await S.now();                                           // freshest data first (and a revoked phone stops here)
+    if (S.status !== 'idle') throw new Error(S.error || sum || 'Synchronisez d\'abord cet appareil');
+    if (!cfg) throw new Error('Appareil révoqué');
+    const nk = await derive(cfg.ws, newPass);
+    busy = true;
+    try {
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const now = shared(App.db);
+        let res;
+        try { res = await rpc('cispol_rekey', { p_ws: cfg.ws, p_old_token: cfg.token, p_new_token: nk.token, p_blob: await seal(now, nk.key), p_base: cfg.version }); }
+        catch (e) {
+          if (e.missing) throw new Error('Le script SQL de Supabase doit être mis à jour : copiez-le (bouton « Copier le script SQL ») et exécutez-le dans SQL Editor');
+          if (e.forbidden) throw new Error("L'ancienne phrase est refusée : elle a peut-être déjà été changée");
+          throw e;
+        }
+        if (res.ok) {
+          cfg.key = nk.key; cfg.token = nk.token; cfg.version = res.version; cfg.base = canon(now); cfg.last = Date.now(); saveCfg(); dirty = false; S.forbidden = false; setStatus('idle');
+          if (App.secLog) App.secLog('a changé la phrase secrète de synchronisation');
+          return 'Phrase secrète changée';
+        }
+        busy = false; const r = await S.now(); busy = true;                 // another phone sent something in the meantime: merge it and try again
+        if (S.status !== 'idle') throw new Error(S.error || r);
+      }
+      throw new Error('Un autre appareil synchronise en même temps, réessayez');
+    } finally { busy = false; }
+  };
+  // On another phone: type the new passphrase (the Supabase address, key and space name stay the same)
+  S.repass = async pass => {
+    if (!cfg) throw new Error('Synchronisation non configurée');
+    const nk = await derive(cfg.ws, pass), prev = { ...cfg };
+    cfg.key = nk.key; cfg.token = nk.token;
+    try { await rpc('cispol_head', auth()); }
+    catch (e) { cfg = prev; throw new Error(e.forbidden ? 'Phrase secrète incorrecte' : e.message === 'Failed to fetch' ? "Impossible de joindre l'adresse Supabase" : e.message); }
+    saveCfg(); dirty = true; S.forbidden = false; setStatus('idle');
+    return S.now();
+  };
+
   // ---------- Settings screen ----------
   const SQL_URL = 'sync/supabase.sql';
   App.syncCard = () => {
@@ -192,7 +239,9 @@
     const row = (t, s, b) => `<div class="item"><div class="grow"><b>${t}</b><small style="white-space:normal">${s}</small></div>${b || ''}</div>`;
     return `<h2 class="sec">Synchronisation entre appareils</h2><div class="list">
       ${row('État', `<b class="${cls}">${st}</b>${S.error ? ' · ' + esc(S.error) : ''}${cfg ? `<br>Espace « ${esc(cfg.ws)} » · dernière synchronisation : ${when}` : '<br>Utilisez la même application sur plusieurs téléphones ou ordinateurs.'}`, cfg ? '<button class="btn sm" data-act="syncnow">Synchroniser</button>' : '<button class="btn sm" data-act="syncsetup">Configurer</button>')}
+      ${cfg && S.forbidden ? row('⚠️ Phrase secrète changée ?', 'Cet appareil n\'est plus accepté : la phrase secrète a probablement été changée. Saisissez la nouvelle (la même URL, la même clé et le même nom d\'espace).', '<button class="btn sm" data-act="syncrepass">Saisir la nouvelle</button>') : ''}
       ${cfg ? row('Appareils connectés', `${App.devices().filter(d => !d.revoked).length} autorisé(s), ${App.devices().filter(d => d.revoked).length} révoqué(s). Pour un téléphone perdu ou volé.`, '<button class="btn sm sec" data-act="syncdev">Gérer</button>') : ''}
+      ${cfg ? row('Phrase secrète', 'À changer si elle a été vue par quelqu\'un qui ne doit plus accéder aux données (téléphone perdu, employé parti).', '<button class="btn sm sec" data-act="syncpass">Changer</button>') : ''}
       ${cfg ? row('Réglages', 'Données chiffrées avant l\'envoi. Chaque appareil garde son propre PIN.', '<button class="btn sm sec" data-act="syncshow">Afficher les paramètres</button><button class="btn sm del" data-act="syncoff">Déconnecter</button>') : ''}</div>`;
   };
   const ago = t => { if (!t) return 'jamais'; const m = Math.round((Date.now() - t) / 60000); return m < 2 ? 'à l\'instant' : m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : `il y a ${Math.round(m / 1440)} j`; };
@@ -224,6 +273,39 @@
   };
   App.actions.syncoff = () => { if (App.confirm("Déconnecter la synchronisation ? Les données restent sur cet appareil.")) { S.disconnect(); App.refresh(); } };
   App.actions.syncsql = () => { fetch(SQL_URL).then(r => r.text()).then(t => { try { navigator.clipboard.writeText(t); App.toast('Script SQL copié'); } catch (e) { App.toast('Copie impossible'); } }).catch(() => App.toast('Script indisponible')); };
+  App.actions.syncpass = () => {
+    if (!cfg) return; const F = App.f;
+    App.modal('Changer la phrase secrète',
+      `<div class="card" style="font-size:14px"><b>Avant de commencer</b><ul style="margin:6px 0 0;padding-left:18px">
+        <li>Révoquez d'abord le téléphone perdu (« Appareils connectés »).</li>
+        <li>Une mise à jour du script SQL de Supabase est nécessaire une fois : <button type="button" class="btn sm sec" data-act="syncsql">📋 Copier le script SQL</button>, puis SQL Editor → collez → Run.</li>
+        <li>Ensuite <b>chaque autre téléphone</b> sera refusé jusqu'à ce que vous y saisissiez la nouvelle phrase (Réglages → Synchronisation → « Saisir la nouvelle »).</li></ul></div>
+       <label class="l" for="f_op">Ancienne phrase secrète</label><input id="f_op" type="password" autocomplete="off">
+       <label class="l" for="f_np">Nouvelle phrase secrète (8 caractères minimum)</label><input id="f_np" type="password" autocomplete="off">
+       <label class="l" for="f_np2">Répétez la nouvelle phrase</label><input id="f_np2" type="password" autocomplete="off">
+       <p class="warn" style="font-size:13px">🔑 <b>Notez la nouvelle phrase</b> : elle ne peut pas être récupérée. Le nom de l'espace ne change pas.</p>
+       <p id="f_msg" class="warn"></p>`,
+      () => {
+        const msg = $('f_msg'), btn = $('dok'); msg.textContent = '';
+        if ($('f_np').value !== $('f_np2').value) { msg.textContent = 'Les deux nouvelles phrases ne sont pas identiques'; return false; }
+        btn.disabled = true; btn.textContent = 'Changement…';
+        S.rekey($('f_op').value, $('f_np').value).then(r => { App.close(); App.toast(r); App.refresh(); })
+          .catch(e => { msg.textContent = e.message; btn.disabled = false; btn.textContent = 'Changer'; });
+        return false;
+      }, 'Changer');
+  };
+  App.actions.syncrepass = () => {
+    if (!cfg) return;
+    App.modal('Saisir la nouvelle phrase secrète',
+      `<p class="mut" style="margin-top:0">La phrase secrète de cet espace a été changée. Saisissez la nouvelle : les données de ce téléphone sont gardées et fusionnées avec les autres.</p>
+       <label class="l" for="f_np">Nouvelle phrase secrète</label><input id="f_np" type="password" autocomplete="off"><p id="f_msg" class="warn"></p>`,
+      () => {
+        const msg = $('f_msg'), btn = $('dok'); msg.textContent = ''; btn.disabled = true; btn.textContent = 'Vérification…';
+        S.repass($('f_np').value).then(r => { App.close(); App.toast('Phrase acceptée : ' + r); App.refresh(); })
+          .catch(e => { msg.textContent = e.message; btn.disabled = false; btn.textContent = 'Valider'; });
+        return false;
+      }, 'Valider');
+  };
   App.actions.syncsetup = () => {
     const F = App.f;
     App.modal('Synchronisation',
