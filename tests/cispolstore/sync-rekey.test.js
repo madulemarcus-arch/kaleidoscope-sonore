@@ -71,6 +71,31 @@ let f = 0; const ok = (n, c, x = '') => { console.log((c ? 'PASS ' : 'FAIL ') + 
   ok('dialog: the two new passphrases must match', /ne sont pas identiques/.test(await A.innerText('#dlg')));
   await A.fill('#f_np2', 'troisieme-phrase-789'); await A.click('#dok'); await A.waitForTimeout(2500);
   ok('dialog: change done and closed', await A.evaluate(() => !document.getElementById('dlg').open && App.sync.status === 'idle') && await B.evaluate(() => App.sync.now().then(() => App.sync.forbidden === true)));
+  // old passphrase unknown: this connected phone changes it with the manager's PIN (the old-phrase rule stays for the next changes)
+  const NEW2 = 'quatrieme-phrase-321', NEW3 = 'cinquieme-phrase-654';
+  await A.evaluate(async () => { const salt = 's1'; App.db.settings.pin = { salt, hash: await App.hash(salt + '123456'), len: 6 }; App.save(); });
+  await A.evaluate(() => App.actions.syncpass()); await A.waitForTimeout(300);
+  ok('dialog offers « Je ne connais pas l\'ancienne phrase »', /ne connais pas l'ancienne phrase/.test(await A.innerText('#dlg')) && await A.locator('#f_unk').count() === 1);
+  await A.check('#f_unk'); await A.waitForTimeout(150);
+  ok('ticking it hides the old-passphrase field', await A.evaluate(() => document.getElementById('f_opw').hidden === true));
+  await A.fill('#f_np', NEW2); await A.fill('#f_np2', NEW2); await A.click('#dok'); await A.waitForTimeout(600);
+  ok('the manager PIN is asked', await A.evaluate(() => document.getElementById('rkdlg') && document.getElementById('rkdlg').open) && /Code PIN de l'administrateur/.test(await A.innerText('#rkdlg')));
+  await A.fill('#rk_pin', '000000'); await A.click('#rk_ok'); await A.waitForTimeout(500);
+  ok('wrong PIN: refused, nothing changed, failure logged', /Code incorrect/.test(await A.innerText('#rkdlg')) && await A.evaluate(() => App.db.audit.some(e => /Code PIN incorrect lors du changement/.test(e.text))) && await A.evaluate(() => App.sync.status === 'idle'));
+  const tokOld = store.espace.token;
+  await A.fill('#rk_pin', '123456'); await A.click('#rk_ok'); await A.waitForTimeout(2500);
+  ok('right PIN: passphrase changed without knowing the old one', store.espace.token !== tokOld && await A.evaluate(() => !document.getElementById('dlg').open && App.sync.status === 'idle'));
+  ok('the journal says it was done without the old passphrase, with the PIN', await A.evaluate(() => App.db.audit.some(e => /sans l'ancienne \(confirmé par le code PIN\)/.test(e.text))));
+  await A.evaluate(() => App.sync.now()); await A.waitForTimeout(300);
+  ok('the manager phone still synchronises', await A.evaluate(() => App.sync.status === 'idle'));
+  // from now on the usual rule: the (new) old passphrase is needed
+  ok('next change: the old passphrase is required again (NEW2 works, a wrong one does not)', /ancienne phrase secrète est incorrecte/.test(await rk(A, 'pas-la-bonne-123', NEW3)) && await rk(A, NEW2, NEW3) === 'ok:Phrase secrète changée');
+  ok('a phone that only has the very first passphrase is still locked out', await D.evaluate(() => App.sync.now().then(() => App.sync.forbidden === true)));
+  // a device without any PIN: a plain confirmation instead
+  await A.evaluate(() => { delete App.db.settings.pin; App.save(); });
+  await A.evaluate(() => App.actions.syncpass()); await A.waitForTimeout(300);
+  await A.check('#f_unk'); await A.fill('#f_np', 'sixieme-phrase-987'); await A.fill('#f_np2', 'sixieme-phrase-987'); await A.click('#dok'); await A.waitForTimeout(2500);
+  ok('no PIN on the device: plain confirmation, then changed (no PIN dialog)', await A.evaluate(() => !document.getElementById('dlg').open && App.sync.status === 'idle' && !(document.getElementById('rkdlg') && document.getElementById('rkdlg').open)));
   // only the administrator
   await A.evaluate(() => { App.db.settings.users = [{ id: 'v', name: 'Vic', role: 'vendeur', active: true, salt: 's', hash: 'h' }]; App.user = App.db.settings.users[0]; });
   ok('a seller cannot change or re-enter the passphrase', await A.evaluate(() => App.guard('syncpass') === false && App.guard('syncrepass') === false));
