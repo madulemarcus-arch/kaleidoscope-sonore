@@ -3,8 +3,9 @@
   const A = window.App, V = A.view;
   A.opts = { grid: true, ortho: false, snap: true };
   A.tool = 'select'; A.pts = []; A.typed = ''; A.cur = null; A.raw = [0, 0]; A.pv = null; A.snapInfo = null; A.flip = false; A.furnKind = 'lit'; A.furnRot = 0;
-  A.TOOLS = [['select', 'Sélection', 'V'], ['wall', 'Mur', 'M'], ['line', 'Ligne', 'L'], ['rect', 'Pièce', 'R'], ['door', 'Porte', 'D'], ['window', 'Fenêtre', 'F'], ['dim', 'Cote', 'C'], ['furn', 'Meuble', 'U'], ['col', 'Poteau', 'P'], ['beam', 'Poutre', 'B'], ['voile', 'Voile', 'I'], ['rail', 'Garde-corps', 'J'], ['claustra', 'Claustra', 'K'], ['stair', 'Escalier', 'E'], ['text', 'Texte', 'T']];
-  const OPEN = { door: { w: 0.9, h: 2.1, sill: 0 }, window: { w: 1.2, h: 1.2, sill: 0.9 }, claustra: { w: 1.2, h: 1.2, sill: 0.9 } };
+  A.TOOLS = [['select', 'Sélection', 'V'], ['wall', 'Mur', 'M'], ['line', 'Ligne', 'L'], ['rect', 'Pièce', 'R'], ['door', 'Porte', 'D'], ['window', 'Fenêtre', 'F'], ['dim', 'Cote', 'C'], ['furn', 'Meuble', 'U'], ['col', 'Poteau', 'P'], ['beam', 'Poutre', 'B'], ['voile', 'Voile', 'I'], ['rail', 'Garde-corps', 'J'], ['claustra', 'Claustra', 'K'], ['arch', 'Arcade / vide', 'A'], ['stair', 'Escalier', 'E'], ['text', 'Texte', 'T']];
+  const openDef = kind => A.openx.defaults(kind);
+  const isOpenTool = t => t === 'door' || t === 'window' || t === 'claustra' || t === 'arch';
   let shiftKey = false, spaceKey = false;
   const num = s => parseFloat(String(s).replace(',', '.'));
   const chain = () => A.tool === 'wall' || A.tool === 'line' || A.tool === 'beam' || A.tool === 'voile' || A.tool === 'rail';
@@ -35,17 +36,17 @@
   const mk = (doc, it) => { it.id = A.uid(); it.layer = it.layer || layerId(); if (doc.lvOnly && !A.isOpening(it) && it.t !== 'dim') it.lv = [A.lvView]; doc.items.push(it); return it; };
   const addSeg = (a, b) => { if (A.dist(a, b) < 0.01) return false;
     A.edit(d => { const act = f => (d.lib.sec.find(s => s.id === d.lib.act[f]) || null), t = A.tool; let it;
-      if (t === 'wall') { it = { t: 'wall', a, b, th: d.defaults.th, h: d.defaults.h }; const w = act('wall'); if (w) { it.wt = w.id; it.th = A.lib.wallThickness(w); } }
+      if (t === 'wall') { it = { t: 'wall', a, b, th: d.defaults.th, h: A.wallH(d.lvOnly ? [A.lvView] : null) }; const w = act('wall'); if (w) { it.wt = w.id; it.th = A.lib.wallThickness(w); } }
       else if (t === 'beam') { it = { t: 'beam', a, b, layer: strLayer() }; const s = act('beam'); if (s) it.sec = s.id; }
-      else if (t === 'voile') { const s = act('voile'); it = { t: 'voile', a, b, th: s.e, h: d.defaults.h, rt: s.id, layer: strLayer() }; }
+      else if (t === 'voile') { const s = act('voile'); it = { t: 'voile', a, b, th: s.e, h: A.wallH(d.lvOnly ? [A.lvView] : null), rt: s.id, layer: strLayer() }; }
       else if (t === 'rail') { it = { t: 'rail', a, b, rt: act('rail').id }; }
       else it = { t: 'line', a, b };
       mk(d, it); }); return true; };
   const rectPts = (p, q) => [p, [q[0], p[1]], q, [p[0], q[1]]];
   const addRect = (p, q) => { if (Math.abs(q[0] - p[0]) < 0.05 || Math.abs(q[1] - p[1]) < 0.05) return false; const c = rectPts(p, q);
-    A.edit(d => c.forEach((a, i) => mk(d, { t: 'wall', a, b: c[(i + 1) % 4], th: d.defaults.th, h: d.defaults.h }))); return true; };
+    A.edit(d => c.forEach((a, i) => mk(d, { t: 'wall', a, b: c[(i + 1) % 4], th: d.defaults.th, h: A.wallH(d.lvOnly ? [A.lvView] : null) }))); return true; };
   A.openingAt = (raw, kind) => {
-    let best = null; const w0 = OPEN[kind].w;
+    let best = null; const w0 = openDef(kind).w;
     for (const w of A.doc.items) { if (w.t !== 'wall' || !A.free(w) || A.dist(w.a, w.b) < w0) continue; const s = A.segDist(raw, w.a, w.b);
       if (s.d <= w.th / 2 + 0.3 && (!best || s.d < best.d)) best = { wall: w, d: s.d, t: s.t }; }
     if (!best) return null; const len = A.dist(best.wall.a, best.wall.b);
@@ -60,7 +61,7 @@
     if (chain() && from) { const l = A.dist(from, c); if (A.tool === 'wall' || A.tool === 'voile') pv.walls.push({ a: from, b: c, th: A.tool === 'voile' ? ((A.lib.active('voile') || {}).e || 0.2) : A.doc.defaults.th }); else pv.lines.push([from, c]);
       const ang = (Math.atan2(c[1] - from[1], c[0] - from[0]) * 180 / Math.PI + 360) % 360; pv.label = { p: c, text: A.typed ? A.typed + ' m' : `${A.fmt(l)} m · ${A.fmt(ang, 0)}°` }; }
     else if (A.tool === 'rect' && from) { pv.rect = rectPts(from, c); const w = Math.abs(c[0] - from[0]), h = Math.abs(c[1] - from[1]); pv.label = { p: c, text: A.typed || `${A.fmt(w)} × ${A.fmt(h)} m · ${A.fmt(w * h)} m²` }; }
-    else if (A.tool === 'door' || A.tool === 'window' || A.tool === 'claustra') { const o = A.openingAt(A.raw, A.tool); if (o) { pv.open = A.openRect({ wall: o.wall.id, pos: o.pos, w: OPEN[A.tool].w }).pts; A.pvOpen = o; } else A.pvOpen = null; }
+    else if (isOpenTool(A.tool)) { const o = A.openingAt(A.raw, A.tool); if (o) { pv.open = A.openRect({ wall: o.wall.id, pos: o.pos, w: openDef(A.tool).w }).pts; A.pvOpen = o; } else A.pvOpen = null; }
     else if (A.tool === 'stair') { const P = A.stairs.draftPar(); P.rot = A.stairRot || 0; pv.stair = A.stairs.world({ p: c, rot: P.rot, par: P }, A.stairs.calc(P)).steps.map(s => s.poly); pv.label = { p: c, text: 'Escalier · X : tourner de 90°' }; }
     else if (A.tool === 'furn') { const k = A.FURN[A.furnKind]; pv.rect = A.furnPoly({ p: c, w: k[1], d: k[2], rot: A.furnRot }); pv.label = { p: c, text: k[0] }; }
     else if (A.tool === 'dim' && from) { const off = A.pts[1] ? dimOff(from, A.pts[1], c) : 0, b = A.pts[1] || c; pv.lines.push([from, b]);
@@ -71,7 +72,7 @@
     if (t === 'select') return A.sel.length ? 'Glissez pour déplacer · poignées carrées pour étirer · Suppr pour effacer' : 'Touchez un élément · glissez dans le vide pour déplacer la vue';
     if (chain()) return n ? 'Cliquez le point suivant · tapez une longueur puis Entrée · clic droit / Échap pour finir' : 'Cliquez le point de départ';
     if (t === 'rect') return n ? 'Cliquez le coin opposé · ou tapez 4x3 puis Entrée' : 'Cliquez un coin de la pièce';
-    if (t === 'door' || t === 'window' || t === 'claustra') return 'Cliquez sur un mur pour poser · X : inverser le côté';
+    if (isOpenTool(t)) return 'Cliquez sur un mur pour poser (type actif dans les réglages à droite) · X : inverser le côté';
     if (t === 'voile') return n ? 'Cliquez le point suivant · clic droit / Échap pour finir' : 'Voile en béton armé : cliquez le point de départ (type actif dans les réglages à droite)';
     if (t === 'rail') return n ? 'Cliquez le point suivant · clic droit / Échap pour finir' : 'Garde-corps : cliquez le point de départ (type actif dans les réglages à droite)';
     if (t === 'col') return 'Cliquez pour poser un poteau (section recalculée par le dimensionnement)';
@@ -87,7 +88,7 @@
     const t = A.tool;
     if (chain()) { if (!A.pts.length) { A.pts = [p]; } else { if (A.same(A.pts[0], p)) return; const first = A.chainStart; addSeg(A.pts[0], p); A.pts = (first && A.same(first, p)) ? [] : [p]; } if (A.pts.length === 1 && !A.chainStart) A.chainStart = p; if (!A.pts.length) A.chainStart = null; }
     else if (t === 'rect') { if (!A.pts.length) A.pts = [p]; else if (addRect(A.pts[0], p)) A.pts = []; }
-    else if (t === 'door' || t === 'window' || t === 'claustra') { const o = A.openingAt(A.raw, t); if (o) A.edit(d => mk(d, Object.assign({ t, wall: o.wall.id, pos: o.pos, flip: A.flip, mirror: false, layer: o.wall.layer }, OPEN[t], t === 'claustra' ? { ct: d.lib.act.claustra } : {}))); }
+    else if (isOpenTool(t)) { const o = A.openingAt(A.raw, t); if (o) A.edit(d => mk(d, Object.assign({ t, wall: o.wall.id, pos: o.pos, flip: A.flip, mirror: false, layer: o.wall.layer }, openDef(t), t === 'claustra' ? { ct: d.lib.act.claustra } : {}))); }
     else if (t === 'dim') { if (A.pts.length < 2) { if (!A.pts.length || !A.same(A.pts[0], p)) A.pts.push(p); } else { const off = dimOff(A.pts[0], A.pts[1], p) || 0.5, [a, b] = A.pts; A.edit(d => mk(d, { t: 'dim', a, b, off })); A.pts = []; } }
     else if (t === 'col') { if (!A.doc.items.some(o => o.t === 'col' && A.same(o.p, p))) A.edit(d => { const s = d.lib.sec.find(x => x.id === d.lib.act.col), it = { t: 'col', p, a: 0.2, layer: strLayer() }; if (s) { it.sec = s.id; it.a = Math.round(A.lib.colSide(it) * 1000) / 1000; } mk(d, it); }); }
     else if (t === 'stair') { const P = A.stairs.draftPar(); P.rot = A.stairRot || 0; P.x = p[0]; P.y = p[1]; A.stairs.place(P, p, true); A.sel = [A.stairs.editing()]; }
@@ -208,9 +209,9 @@
     if (e.key === '4') { A.setMode('fer'); return; }
     if (e.key === 'Escape') { if (A.typed) { A.typed = ''; A.updatePreview(); A.redraw(); A.status && A.status(); } else if (A.pts.length) A.finishChain(); else if (A.sel.length) { A.sel = []; A.emit(); } else A.setTool('select'); return; }
     if (e.key === 'Delete' || e.key === 'Backspace') { if (A.sel.length) { A.edit(d => A.removeIds(A.sel)); A.sel = []; A.emit(); } return; }
-    const tool = { v: 'select', m: 'wall', l: 'line', r: 'rect', d: 'door', f: 'window', c: 'dim', u: 'furn', p: 'col', b: 'beam', i: 'voile', j: 'rail', k: 'claustra', e: 'stair', t: 'text' }[k];
+    const tool = { v: 'select', m: 'wall', l: 'line', r: 'rect', d: 'door', f: 'window', c: 'dim', u: 'furn', p: 'col', b: 'beam', i: 'voile', j: 'rail', k: 'claustra', e: 'stair', a: 'arch', t: 'text' }[k];
     if (tool) { A.setTool(tool); return; }
-    if (k === 'x' && (A.tool === 'door' || A.tool === 'window')) { A.flip = !A.flip; A.emit(); }
+    if (k === 'x' && (A.tool === 'door' || A.tool === 'window' || A.tool === 'arch' || A.tool === 'claustra')) { A.flip = !A.flip; A.emit(); }
     else if (k === 'x' && A.tool === 'stair') { A.stairRot = ((A.stairRot || 0) + 90) % 360; A.updatePreview(); A.redraw(); }
     else if (k === 'x' && A.tool === 'furn') { A.furnRot = (A.furnRot + 90) % 360; A.updatePreview(); A.redraw(); }
     else if (k === 'o') { A.opts.ortho = !A.opts.ortho; A.emit(); } else if (k === 'g') { A.opts.grid = !A.opts.grid; A.emit(); } else if (k === 's') { A.opts.snap = !A.opts.snap; A.emit(); }

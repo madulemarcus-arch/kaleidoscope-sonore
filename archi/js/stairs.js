@@ -53,7 +53,7 @@
 
   // ---------- 3D ----------
   S.mesh = (doc, h) => { const { quad, tri, solid, st, rgba, Hl, lv } = h;
-    doc.items.filter(i => i.t === 'stair' && A.shown(i)).forEach(it => { const P = Object.assign(S.defaults(), it.par || {}), c = S.calc(P), W = S.world(it, c), mat = P.mat, YO = lv * Hl, V = (p, z) => [p[0], z + YO, -p[1]],
+    doc.items.filter(i => i.t === 'stair' && A.shown(i)).forEach(it => { const P = Object.assign(S.defaults(), it.par || {}), c = S.calc(P), W = S.world(it, c), mat = P.mat, YO = h.yo != null ? h.yo : lv * Hl, V = (p, z) => [p[0], z + YO, -p[1]],
         col = mat === 'beton' ? [0.66, 0.66, 0.68, 1] : mat === 'bois' ? rgba(A.lib.mat('bois').c) : rgba(A.lib.mat('s235').c), col2 = mat === 'beton' ? [0.60, 0.60, 0.62, 1] : mat === 'bois' ? rgba(A.lib.mat('boisd').c) : [0.30, 0.32, 0.36, 1];
       // convex polygon extruded between two heights
       const prismPoly = (poly, z0, z1, c1) => { const top = poly.map(p => V(p, z1)); for (let i = 1; i + 1 < top.length; i++) tri(solid, [top[0], top[i], top[i + 1]], [0, 1, 0], c1);

@@ -4,13 +4,13 @@ const near = (a, b, tol) => Math.abs(a - b) <= tol;
 (async () => {
   const { browser, page, click, errors } = await launch(), key = k => page.keyboard.press(k), ev = (f, a) => page.evaluate(f, a);
   // ---- library defaults
-  const d0 = await ev(() => { const l = App.doc.lib; return { fam: ['beam', 'col', 'slab', 'foot', 'voile', 'wall', 'lintel', 'rail', 'claustra'].map(f => [f, l.sec.filter(s => s.f === f).length, l.act[f]]), mats: l.mat.length, blocks: App.lib.blocks().length, old: (() => { const d = JSON.parse(JSON.stringify(App.doc)); delete d.lib; return App.ensureDoc(d).lib.sec.length; })() }; });
-  check('bibliothèque par défaut : au moins un type pour chacune des 9 familles, un type actif (sauf mur : libre)', d0.fam.every(([f, n, a]) => n >= 2 && (f === 'wall' ? a === '' : !!a)), JSON.stringify(d0.fam));
-  check('9 matériaux, 18 blocs et briques au catalogue ; un ancien plan reçoit la bibliothèque', d0.mats === 9 && d0.blocks === 17 && d0.old > 20, JSON.stringify([d0.mats, d0.blocks, d0.old]));
+  const d0 = await ev(() => { const l = App.doc.lib; return { fam: ['beam', 'col', 'slab', 'foot', 'voile', 'wall', 'door', 'window', 'arch', 'lintel', 'rail', 'claustra'].map(f => [f, l.sec.filter(s => s.f === f).length, l.act[f]]), mats: l.mat.length, blocks: App.lib.blocks().length, old: (() => { const d = JSON.parse(JSON.stringify(App.doc)); delete d.lib; return App.ensureDoc(d).lib.sec.length; })() }; });
+  check('bibliothèque par défaut : au moins un type pour chacune des 12 familles, un type actif (sauf mur : libre)', d0.fam.every(([f, n, a]) => n >= 2 && (f === 'wall' ? a === '' : !!a)), JSON.stringify(d0.fam));
+  check('14 matériaux, 17 blocs et briques au catalogue ; un ancien plan reçoit la bibliothèque', d0.mats === 14 && d0.blocks === 17 && d0.old > 20, JSON.stringify([d0.mats, d0.blocks, d0.old]));
   const blk = await ev(() => { const b = App.lib.block('bc15'); return { L: b.L, H: b.H, e: b.e, per: 1 / ((b.L + 0.01) * (b.H + 0.01)) }; });
   check('bloc de 15 : 40 × 20 × 15 cm (longueur, hauteur, épaisseur), 11,6 blocs au m² avec joint de 1 cm', blk.L === 0.4 && blk.H === 0.2 && blk.e === 0.15 && near(blk.per, 11.6, 0.05), JSON.stringify(blk));
   // ---- tab
-  await key('5'); check('touche 5 : onglet Éléments, liste des familles, canevas masqué', await ev(() => App.mode) === 'elem' && await page.locator('#lib').isVisible() && !(await page.locator('#cv').isVisible()) && (await page.$$('#libNav button')).length >= 12);
+  await key('5'); check('touche 5 : onglet Éléments, liste des familles, canevas masqué', await ev(() => App.mode) === 'elem' && await page.locator('#lib').isVisible() && !(await page.locator('#cv').isVisible()) && (await page.$$('#libNav button')).length >= 15);
   await page.click('[data-nav=beam]'); const nb0 = (await page.$$('#libMain tr[data-row]')).length;
   await page.click('[data-new=beam]'); const nb1 = (await page.$$('#libMain tr[data-row]')).length; check('+ Nouveau type : une ligne de plus, devenue le type actif', nb1 === nb0 + 1);
   const lastId = await ev(() => App.doc.lib.act.beam);

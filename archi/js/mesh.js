@@ -16,9 +16,11 @@
     const g = A.wallGeom(w), ops = A.openings(w).map(o => ({ o, s0: A.openPos(o, w) - o.w / 2, s1: A.openPos(o, w) + o.w / 2 })).sort((a, b) => a.s0 - b.s0), boxes = [], panes = [];
     let cur = -g.ea; const full = (s0, s1) => { if (s1 - s0 > 1e-4) boxes.push({ s0, s1, y0: 0, y1: w.h }); };
     ops.forEach(({ o, s0, s1 }) => { full(cur, s0); const top = Math.min(w.h, o.sill + o.h);
-      if (o.sill > 1e-4) boxes.push({ s0, s1, y0: 0, y1: Math.min(o.sill, w.h) });
-      if (top < w.h - 1e-4) boxes.push({ s0, s1, y0: top, y1: w.h });
-      if (o.t === 'window') panes.push({ s0, s1, y0: o.sill, y1: top }); cur = Math.max(cur, s1); });
+      if (o.t === 'arch' && A.openx) A.openx.archPieces(o, s0, s1, w.h, boxes);
+      else { if (o.sill > 1e-4) boxes.push({ s0, s1, y0: 0, y1: Math.min(o.sill, w.h) });
+        if (top < w.h - 1e-4) boxes.push({ s0, s1, y0: top, y1: w.h });
+        if (o.t === 'window' && !o.ot) panes.push({ s0, s1, y0: o.sill, y1: top }); }
+      cur = Math.max(cur, s1); });
     full(cur, g.len + g.eb); return { g, boxes, panes };
   };
 
@@ -48,13 +50,13 @@
     const old = A.doc, oldLv = A.lvView; let bounds = null; A.doc = doc;
     try {
       const r = doc.render, N = A.nLevels(), Hl = doc.defaults.h, onl = it => { const l = A.layer(it.layer); return !l || l.on; }, allWalls = doc.items.filter(i => i.t === 'wall' && onl(i)), wallMat = A.MATS[r.wallMat] || A.MATS.crepi;
-      const Hmax = allWalls.length ? Math.max(...allWalls.map(w => w.h)) : Hl, Hs = N === 1 ? Hmax : Hl, Htot = N === 1 ? Hmax : N * Hl, concrete = [0.62, 0.62, 0.64, 1], MORTAR = [0.74, 0.74, 0.72, 1];
+      const LV = A.levels(), Hmax = allWalls.length ? Math.max(...allWalls.map(w => w.h)) : Hl, Htot = N === 1 ? Hmax : A.totalH(), concrete = [0.62, 0.62, 0.64, 1], MORTAR = [0.74, 0.74, 0.72, 1];
       let wb = null; allWalls.forEach(w => A.wallGeom(w).poly.forEach(p => { wb = wb || { x0: 1e9, y0: 1e9, x1: -1e9, y1: -1e9 }; wb.x0 = Math.min(wb.x0, p[0]); wb.y0 = Math.min(wb.y0, p[1]); wb.x1 = Math.max(wb.x1, p[0]); wb.y1 = Math.max(wb.y1, p[1]); }));
       st.levels = N; st.height = Htot; let jbudget = 60000;
       const sz = A.struct.sizes(), tl = (A.doc.struct.result && A.doc.struct.result.hs) || 0.15;
-      for (let lv = 0; lv < N; lv++) { A.lvView = lv; YO = lv * Hl;
+      for (let lv = 0; lv < N; lv++) { A.lvView = lv; YO = LV[lv].z; const HL = LV[lv].h, Hs = N === 1 ? Hmax : HL, cap = w => N === 1 ? w : (w.h > HL ? Object.assign({}, w, { h: HL }) : w);
         const walls = r.walls === false ? [] : doc.items.filter(i => i.t === 'wall' && A.shown(i));
-        walls.forEach(w => { st.walls++; const { g, boxes, panes } = A.wallPieces(w), wt = A.lib ? A.lib.wallType(w) : null, c = rgba(wt ? wt.b.c : (A.MATS[w.mat] || wallMat)[1]); st.boxes += boxes.length;
+        walls.forEach(w0 => { const w = cap(w0); st.walls++; const { g, boxes, panes } = A.wallPieces(w), wt = A.lib ? A.lib.wallType(w) : null, c = rgba(wt ? wt.b.c : (A.MATS[w.mat] || wallMat)[1]); st.boxes += boxes.length;
           boxes.forEach(b => box(solid, w.a, g.u, g.n, b.s0, b.s1, -g.h, g.h, b.y0, b.y1, c));
           panes.forEach(p => { st.panes++; const P = (s, y) => [w.a[0] + g.u[0] * (p.s0 + s * (p.s1 - p.s0)), y + YO, -(w.a[1] + g.u[1] * (p.s0 + s * (p.s1 - p.s0)))]; quad(glass, [P(0, p.y0), P(1, p.y0), P(1, p.y1), P(0, p.y1)], [g.n[0], 0, -g.n[1]], GLASS); });
           if (wt) { const bk = wt.b, jt = wt.s.joint || 0.01, stepY = bk.H + jt, stepX = bk.L + jt;   // mortar joints of the bond (courses and staggered head joints) on both faces
@@ -62,11 +64,11 @@
                 for (let row = 0, y = b.y0; y < b.y1 - 1e-4 && jbudget > 0; y += stepY, row++) for (let s = b.s0 + (row % 2 ? stepX / 2 : stepX); s < b.s1 - 1e-4 && jbudget > 0; s += stepX) { face(solid, w.a, g.u, g.n, s - jt, s, k, y, Math.min(y + bk.H, b.y1), MORTAR); jbudget -= 1; st.joints++; } } });
             if (wt.s.lint !== false) { const ls = A.lib.active('lintel'), ap = ls ? ls.app : 0.25, lh = ls ? ls.h : 0.2, lc = rgba(A.lib.color(ls ? ls.mat : 'c25'));
               A.openings(w).forEach(o => { const top = o.sill + o.h; if (top >= w.h - 1e-4) return; const cc = A.openPos(o, w), q = o.w / 2 + ap; st.lintels++; box(solid, w.a, g.u, g.n, Math.max(-g.ea, cc - q), Math.min(g.len + g.eb, cc + q), -g.h - 0.002, g.h + 0.002, top, Math.min(w.h, top + lh), lc); }); } }
+          if (A.openx) A.openings(w).forEach(o => { if (o.t === 'door' || o.t === 'window') A.openx.mesh(o, w, g, { box, quad, solid, glass, GLASS, rgba, st, yo: YO }); });
           A.openings(w).filter(o => o.t === 'claustra').forEach(o => { const sc = A.lib && A.lib.sec(o.ct), m = sc ? sc.mod : 0.2, e = sc ? sc.e : 0.1, nx = Math.max(1, Math.round(o.w / m)), ny = Math.max(1, Math.round(o.h / m)), cc = A.openPos(o, w), cl = rgba(A.lib ? A.lib.color(sc ? sc.mat : 'mac') : [0.9, 0.88, 0.8]); st.claustra++;
             if (nx * ny > 900) return; for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) { const on = !sc || sc.motif === 'damier' ? (i + j) % 2 === 0 : sc.motif === 'barreaux' ? i % 2 === 0 : (i + j) % 3 !== 0; if (on) box(solid, w.a, g.u, g.n, cc - o.w / 2 + i * o.w / nx, cc - o.w / 2 + (i + 1) * o.w / nx, -e / 2, e / 2, o.sill + j * o.h / ny, o.sill + (j + 1) * o.h / ny, cl); } }); });
-        doc.items.filter(i => i.t === 'furn' && A.shown(i)).forEach(f => { st.furn++; const a = (f.rot || 0) * Math.PI / 180, u = [Math.cos(a), Math.sin(a)], k = A.FURN[f.kind] || A.FURN.table;
-          box(solid, f.p, u, [-u[1], u[0]], -f.w / 2, f.w / 2, -f.d / 2, f.d / 2, 0, f.h, rgba(k[4])); });
-        doc.items.filter(i => i.t === 'voile' && A.shown(i)).forEach(v => { const u = A.unit(v.a, v.b), n = A.normal(u); st.voiles++; box(solid, v.a, u, n, 0, A.dist(v.a, v.b), -v.th / 2, v.th / 2, 0, v.h || Hl, [0.58, 0.59, 0.61, 1]); });
+        doc.items.filter(i => i.t === 'furn' && A.shown(i)).forEach(f => { st.furn++; A.furnMesh(f, { box, prism, solid, rgba }); });
+        doc.items.filter(i => i.t === 'voile' && A.shown(i)).forEach(v => { const u = A.unit(v.a, v.b), n = A.normal(u); st.voiles++; box(solid, v.a, u, n, 0, A.dist(v.a, v.b), -v.th / 2, v.th / 2, 0, Math.min(v.h || HL, N === 1 ? 1e9 : HL), [0.58, 0.59, 0.61, 1]); });
         doc.items.filter(i => i.t === 'rail' && A.shown(i)).forEach(rl => { const s = A.lib && A.lib.sec(rl.rt); if (!s) return; st.rails++; const u = A.unit(rl.a, rl.b), n = A.normal(u), len = A.dist(rl.a, rl.b), h = s.h, c = rgba(A.lib.color(s.mat));
           if (s.kind === 'plein') { box(solid, rl.a, u, n, 0, len, -s.sec / 2, s.sec / 2, 0, h, c); return; }
           box(solid, rl.a, u, n, 0, len, -0.03, 0.03, h - 0.05, h, c);
@@ -74,7 +76,7 @@
           else if (s.kind === 'lisses') for (let i = 1; i <= 4; i++) box(solid, rl.a, u, n, 0, len, -s.sec / 2, s.sec / 2, 0.1 + (i - 1) * (h - 0.2) / 3 - s.sec / 2, 0.1 + (i - 1) * (h - 0.2) / 3 + s.sec / 2, c);
           else { box(solid, rl.a, u, n, 0, len, -0.025, 0.025, 0.06, 0.1, c); const nb = Math.floor(len / (s.esp + s.sec)); if (nb < 400) for (let i = 0; i < nb; i++) { const x = (i + 0.5) * len / nb; box(solid, rl.a, u, n, x - s.sec / 2, x + s.sec / 2, -s.sec / 2, s.sec / 2, 0.1, h - 0.05, c); } }
           const np = Math.max(1, Math.round(len / (s.post || 1.2))); for (let i = 0; i <= np; i++) { const x = i * len / np; box(solid, rl.a, u, n, Math.max(0, x - 0.03), Math.min(len, x + 0.03), -0.03, 0.03, 0, h, c); } });
-        if (A.stairs && A.stairs.mesh) A.stairs.mesh(doc, { box, prism, quad, tri, solid, glass, st, rgba, Hl, lv });
+        if (A.stairs && A.stairs.mesh) A.stairs.mesh(doc, { box, prism, quad, tri, solid, glass, st, rgba, Hl: HL, lv, yo: YO });
         if (r.structure) { A.struct.columns().forEach(c => { const sc = c.sec && A.lib ? A.lib.sec(c.sec) : null, d = A.colDims(c), a = sz.col[c.id] || c.a, col = sc ? rgba(A.lib.color(sc.mat)) : concrete; st.cols++;
             if (d.shape === 'circ') prism(solid, c.p, Math.max(d.b, a) / 2 + 0.004, 0, Hs + 0.006, col); else { const w = Math.max(d.b, a * (d.b >= d.h ? 1 : d.b / d.h)) , h2 = Math.max(d.h, a * (d.h >= d.b ? 1 : d.h / d.b)); box(solid, c.p, [1, 0], [0, 1], -(sz.col[c.id] ? a : d.b) / 2 - 0.004, (sz.col[c.id] ? a : d.b) / 2 + 0.004, -(sz.col[c.id] ? a : d.h) / 2 - 0.004, (sz.col[c.id] ? a : d.h) / 2 + 0.004, 0, Hs + 0.006, col); } });
           A.struct.beams().forEach(b => { const sc = b.sec && A.lib ? A.lib.sec(b.sec) : null, s = sz.beam[b.k] || (sc ? { b: sc.b, h: sc.h } : { b: 0.2, h: 0.3 }), u = A.unit(b.ca.p, b.cb.p); st.beams++; box(solid, b.ca.p, u, A.normal(u), 0, b.L, -s.b / 2 - 0.004, s.b / 2 + 0.004, Hs - s.h, Hs + 0.003, sc ? rgba(A.lib.color(sc.mat)) : concrete); }); }

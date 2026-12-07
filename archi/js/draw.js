@@ -43,12 +43,7 @@
     items.filter(A.isOpening).forEach(o => { const r = A.openRect(o); if (!r) return; ctx.fillStyle = th.bg; poly(ctx, r.pts, v); ctx.fill();
       const c = col(r.w); ctx.strokeStyle = c; ctx.lineWidth = 1.2; const { u, n, h } = r.g, q = o.w / 2, P = (s, k) => [r.w.a[0] + u[0] * (r.c + s * q) + n[0] * k, r.w.a[1] + n[1] * k + u[1] * (r.c + s * q)];
       if (o.t === 'claustra') { for (let k = -1; k <= 1; k += 0.5) seg(ctx, P(-1, k * h), P(1, k * h), v); for (let s = -1; s <= 1; s += 0.25) seg(ctx, P(s, h), P(s, -h), v); return; }
-      if (o.t === 'window') { [-1, 0, 1].forEach(k => seg(ctx, P(-1, k * h * 0.66), P(1, k * h * 0.66), v)); seg(ctx, P(-1, h), P(-1, -h), v); seg(ctx, P(1, h), P(1, -h), v); return; }
-      const side = o.flip ? -1 : 1, sg = o.mirror ? 1 : -1, hinge = P(sg, 0), closed = P(-sg, 0), tip = [hinge[0] + n[0] * side * o.w, hinge[1] + n[1] * side * o.w];
-      seg(ctx, P(-1, h), P(-1, -h), v); seg(ctx, P(1, h), P(1, -h), v); seg(ctx, hinge, tip, v);
-      const H0 = A.toScreen(hinge, v), C0 = A.toScreen(closed, v), T0 = A.toScreen(tip, v), a1 = Math.atan2(C0[1] - H0[1], C0[0] - H0[0]), a2 = Math.atan2(T0[1] - H0[1], T0[0] - H0[0]);
-      let d = a2 - a1; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
-      ctx.beginPath(); ctx.arc(H0[0], H0[1], o.w * v.s, a1, a2, d < 0); ctx.stroke(); });
+      A.openx.plan(ctx, o, r, v, c, { seg, poly }); });
     // shear walls: darker fill with diagonal hatching
     items.filter(i => i.t === 'voile').forEach(w => { const g = A.wallGeom({ a: w.a, b: w.b, th: w.th, id: '_v' + w.id }); ctx.fillStyle = th.ink ? '#555' : '#8d9ab3'; ctx.strokeStyle = col(w); ctx.lineWidth = 1.2; poly(ctx, g.poly, v); ctx.fill(); ctx.stroke();
       ctx.save(); poly(ctx, g.poly, v); ctx.clip(); ctx.strokeStyle = th.ink ? '#fff' : '#0e1420'; ctx.lineWidth = 1; const step = Math.max(5, w.th * v.s * 0.8); const A0 = A.toScreen(w.a, v), B0 = A.toScreen(w.b, v), len = Math.hypot(B0[0] - A0[0], B0[1] - A0[1]), ux = (B0[0] - A0[0]) / (len || 1), uy = (B0[1] - A0[1]) / (len || 1), nx = -uy, ny = ux, hh = w.th * v.s / 2 + 2;
@@ -68,7 +63,7 @@
     if (opts.struct && A.struct) A.struct.overlay(ctx, v, th);
     items.filter(i => i.t === 'stair').forEach(s => A.stairs.draw(ctx, v, th, s, false));
     doc.items.filter(i => i.t === 'stair' && !A.shown(i) && A.layer(i.layer) && A.layer(i.layer).on && A.lvView > 0 && A.atLevel(i, A.lvView - 1)).forEach(s => A.stairs.draw(ctx, v, th, s, true));
-    items.filter(i => i.t === 'furn').forEach(f => { const c = col(f), P = A.furnPoly(f), q = A.toScreen(f.p, v); ctx.fillStyle = c; ctx.strokeStyle = c; ctx.globalAlpha = 0.14; poly(ctx, P, v); ctx.fill(); ctx.globalAlpha = 1; ctx.lineWidth = 1.2; poly(ctx, P, v); ctx.stroke();
+    items.filter(i => i.t === 'furn').forEach(f => { const c = col(f), P = A.furnPoly(f), q = A.toScreen(f.p, v); ctx.fillStyle = c; ctx.strokeStyle = c; const rnd = ((A.FURN[f.kind] || [])[6] || {}).round; if (!rnd) { ctx.globalAlpha = 0.14; poly(ctx, P, v); ctx.fill(); ctx.globalAlpha = 1; ctx.lineWidth = 1.2; poly(ctx, P, v); ctx.stroke(); } A.furnPlan(ctx, f, v, c);
       const px = Math.min(13, Math.min(f.w, f.d) * v.s * 0.4); if (px >= 7) { ctx.font = `${px}px Inter, system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText((A.FURN[f.kind] || [f.kind])[0], q[0], q[1]); } });
     items.filter(i => i.t === 'text').forEach(t => { const q = A.toScreen(t.p, v); ctx.fillStyle = th.ink || col(t); ctx.font = `${Math.max(6, t.size * v.s)}px Inter, system-ui, sans-serif`; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'; ctx.fillText(t.s, q[0], q[1]); });
 

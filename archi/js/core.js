@@ -1,7 +1,7 @@
 // Core: document model, geometry helpers, hit testing, undo/redo, autosave.
 // All coordinates are in metres, x to the right, y UP (screen conversion happens in draw.js).
 (function () {
-  const A = window.App = { BUILD: 'archi-v15', KEY: 'archi.doc.v1', sel: [], doc: null, listeners: [] };
+  const A = window.App = { BUILD: 'archi-v17', KEY: 'archi.doc.v1', sel: [], doc: null, listeners: [] };
   const L = (id, name, color) => ({ id, name, color, on: true, lock: false });
   A.uid = () => Math.random().toString(36).slice(2, 9);
   A.newDoc = () => A.ensureDoc({ v: 1, name: 'Sans titre', active: 'mur', defaults: { th: 0.2, h: 2.8 },
@@ -17,6 +17,7 @@
     d.render = Object.assign({ wallMat: 'crepi', floorMat: 'carrelage', roof: 'none', slope: 25, over: 0.4, roofMat: 'tuile', hour: 14, shadows: true, walls: true }, d.render || {});
     if (!d.layers.some(l => l.id === 'meu')) d.layers.push({ id: 'meu', name: 'Mobilier', color: '#c9a26b', on: true, lock: false });
     if (!d.layers.some(l => l.id === 'str')) d.layers.push({ id: 'str', name: 'Structure', color: '#ff9f6b', on: true, lock: false });
+    d.levels = Array.isArray(d.levels) ? d.levels : [];
     if (A.libFix) A.libFix(d);
     d.grid = Object.assign({ sys: 'cart', x: [], y: [], anchor: 1.0, fade: true, bubbles: true, snap: true }, d.grid || {}); d.grid.cyl = Object.assign({ c: [0, 0], r: [], a: [] }, d.grid.cyl || {});
     d.struct = d.struct || {}; d.struct.p = Object.assign({}, A.STRUCT_DEFAULTS, d.struct.p || {}); d.render.structure = d.render.structure !== false;
@@ -37,11 +38,18 @@
   A.layer = id => A.doc.layers.find(l => l.id === id);
   // Levels: an element with no `lv` list exists on every level (typical floors); otherwise only on the listed levels (0 = ground floor).
   A.lvView = 0; A.nLevels = () => Math.max(1, Math.round(A.doc.struct.p.nlev)); A.levelName = i => i === 0 ? 'RDC' : 'R+' + i;
+  // Per-level heights: h = floor-to-floor height, lint = height of the lintel (top of the standard openings), z = level of the floor. Overrides live in doc.levels[i].
+  A.levels = () => { const d = A.doc, n = A.nLevels(); let z = 0; return Array.from({ length: n }, (_, i) => { const o = (d.levels && d.levels[i]) || {}, h = o.h > 0 ? o.h : d.defaults.h, lint = o.lint > 0 ? o.lint : Math.round(Math.max(1.8, h - 0.5) * 20) / 20, r = { h, lint, z }; z += h; return r; }); };
+  A.levelH = i => { const L = A.levels(); return L[Math.max(0, Math.min(L.length - 1, i))].h; };
+  A.levelZ = i => { const L = A.levels(); return L[Math.max(0, Math.min(L.length - 1, i))].z; };
+  A.levelLint = i => { const L = A.levels(); return L[Math.max(0, Math.min(L.length - 1, i))].lint; };
+  A.totalH = () => { const L = A.levels(), l = L[L.length - 1]; return l.z + l.h; };
+  A.wallH = lvs => Math.max(...(lvs || A.levels().map((_, i) => i)).map(A.levelH));   // default height of a wall present on the given levels
   A.atLevel = (it, lv) => !it.lv || it.lv.includes(lv);
   A.withLevel = (lv, fn) => { const k = A.lvView; A.lvView = lv; try { return fn(); } finally { A.lvView = k; } };
   A.shown = it => { const l = A.layer(it.layer); return (!l || l.on) && A.atLevel(it, A.lvView); };
   A.free = it => { const l = A.layer(it.layer); return A.shown(it) && !(l && l.lock); };
-  A.isOpening = it => it.t === 'door' || it.t === 'window' || it.t === 'claustra';
+  A.isOpening = it => it.t === 'door' || it.t === 'window' || it.t === 'claustra' || it.t === 'arch';
 
   // ---------- geometry ----------
   A.dist = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);

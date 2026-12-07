@@ -14,7 +14,7 @@ Ouvrir `archi/index.html` dans un navigateur récent, ou `python3 -m http.server
 | M | Mur (chaîné ; tapez une longueur puis Entrée) |
 | L | Ligne |
 | R | Pièce rectangulaire (4 murs ; tapez `4x3` puis Entrée) |
-| D / F / K | Porte / Fenêtre / Claustra (X : inverser le côté) |
+| D / F / A / K | Porte / Fenêtre / Arcade ou vide / Claustra (X : inverser le côté) |
 | C | Cote (3 clics : deux points, puis la ligne de cote) |
 | U | Meuble (choisir le type en haut, cliquer pour poser, X : tourner de 90°) |
 | P / B | Poteau / Poutre dessinée à la main (les poutres sous les murs se déduisent des poteaux) |
@@ -79,6 +79,23 @@ Bibliothèque des composants du bâtiment, stockée dans le plan (`doc.lib`, JSO
 - **Métré de maçonnerie** : surface nette de chaque mur (ouvertures déduites), nombre de blocs (+5 % de chutes), mortier, enduit, poids, linteaux, garde-corps, claustras, voiles, tous niveaux cumulés.
 - **Dans le calcul** : le type d'une poutre ou d'un poteau en est la **section minimale** (un poteau rectangulaire ou rond est traité en section carrée de même aire) ; une dalle « imposée » donne l'épaisseur minimale ; le type de fondation actif choisit le mode du calcul ; le poids d'un mur en blocs remplace la charge par défaut ; un élément en acier ou en bois est modélisé mais signalé comme non dimensionné (BAEL béton armé) ; voiles et escaliers sont modélisés mais pas encore pris en compte dans le calcul.
 
+## Portes, fenêtres, arcades et vides (familles de l'onglet Éléments, outils D, F, A)
+
+Chaque ouverture est un composant paramétrique (`js/openings.js`) dont le type vient de la bibliothèque (`doc.lib`) ; poser une ouverture avec l'outil utilise le **type actif** (réglages à droite quand rien n'est sélectionné), et modifier un type met à jour toutes les ouvertures posées de ce type.
+
+- **Portes** (9 types) : battante à 1 vantail, à 2 vantaux, coulissante, pliante (accordéon), de garage basculante, porte-fenêtre ; largeur, hauteur, matériau (bois massif, acier peint, aluminium, PVC, bois dur…), aspect (pleine, à panneaux, vitrée en partie haute, entièrement vitrée, persienne), dormant et position dans le mur (au nu extérieur, centrée, au nu intérieur).
+- **Fenêtres** (7 types) : battant 1 ou 2 vantaux, coulissante, fixe, oscillo-battante, à jalousies, à guillotine ; largeur, hauteur, **allège** (le haut ou « linteau » = allège + hauteur est affiché et modifiable : exemple 1,00 m de haut avec une allège de 1,10 m donne un linteau à 2,10 m), matériau, vitrage, nombre de traverses, dormant, position dans le mur, appui saillant en pierre.
+- **Arcades et vides** : vide rectangulaire, arcade plein cintre, arc segmentaire (surbaissé) défini par l'**angle d'ouverture**, arc brisé ; on saisit la portée, la hauteur des piédroits et l'angle, le **rayon R = (L/2)/sin(θ/2)**, la flèche R(1 − cos(θ/2)) et la hauteur totale sont calculés ; le mur est découpé en arc en 3D.
+- **Sur chaque ouverture posée** : type, largeur, hauteur, allège, haut (linteau), case « haut sur le linteau du niveau », côté d'ouverture et charnières. Plan : symboles selon le type (arcs de battants, rails de coulissant, accordéon, trait mixte des arcades). 3D : dormant, vantaux, vitrage, poignées, panneaux ou lames, appui, couleurs du matériau. Un aperçu en élévation coté est dessiné pour chaque type dans l'onglet Éléments.
+
+## Hauteurs des niveaux et linteaux
+
+L'onglet Axes contient un tableau des niveaux : **hauteur sous plancher (d'étage)** et **hauteur sous linteau** de chaque niveau (par défaut hauteur − 0,50 m arrondie, 2,30 m pour 2,80 m ; exemple : étage 3,00 m et linteau 2,50 m), avec la cote de chaque plancher et la hauteur totale ; deux champs permettent de régler tous les niveaux d'un coup. Les murs à la hauteur d'étage suivent le changement, la 3D empile les niveaux avec leurs hauteurs propres, le calcul utilise la hauteur du RDC, et les ouvertures dont le haut est calé sur le linteau du niveau se déplacent avec lui.
+
+## Aménagement (outil U)
+
+Catalogue d'une cinquantaine de pièces en 8 catégories : salon (canapés 2 et 3 places, canapé d'angle, fauteuil, table basse, meuble TV, bibliothèque, pouf), salle à manger (tables de 4 à 8 personnes et ronde, chaise, buffet), chambre (lits de 90 à 180, chevet, armoire, commode), cuisine (plan de cuisine, évier, cuisinière, réfrigérateur, îlot, lave-linge), sanitaires (WC, lavabo, lave-mains, bidet, douche, baignoire), bureau, **véhicules** (berline 4,50 × 1,80 m, 4×4, pick-up, moto, vélo) et extérieur (arbre, palmier, arbuste, lampadaire, table de jardin et parasol). Chaque pièce a un modèle 3D composé de plusieurs volumes (pieds, dossier, matelas et oreillers, roues, tronc et feuillage…), un dessin en plan avec ses détails (oreillers, feux, cercles) et des dimensions modifiables ; le sélecteur est groupé par catégorie.
+
 ## Niveaux
 
 Le nombre d'étages et la hauteur d'étage se règlent dans l'onglet Axes. Un élément sans liste `lv` existe à **tous les niveaux** (étages courants identiques) ; sinon seulement aux niveaux listés. Le sélecteur de niveau (à gauche, à partir de deux niveaux) choisit le plan affiché ; « Ce niveau seul » pose les nouveaux éléments sur ce niveau uniquement ; dans les propriétés d'un élément, les cases RDC, R+1… le posent ou le **copient par translation** sur d'autres niveaux. La vue 3D empile tous les niveaux avec leurs planchers (trémies au droit des escaliers) et propose de masquer les murs pour voir l'intérieur. Le calcul de structure utilise le plan du RDC (éléments « tous niveaux » et ceux du RDC).
@@ -118,4 +135,4 @@ Conventions : enrobage 3 cm (5 cm pour les semelles, sur béton de propreté de 
 
 ## Étapes suivantes
 
-1. Escalier hélicoïdal et demi-tournant balancé, voiles et escaliers dans le calcul, flèche des poutres, séisme dans l'analyse de portique, vent sur les poutres, poinçonnement et radier plat (dalle champignon), charges différentes par niveau.
+1. Cotation automatique et feuilles imprimables, escalier hélicoïdal et demi-tournant balancé, voiles et escaliers dans le calcul, flèche des poutres, séisme dans l'analyse de portique, vent sur les poutres, poinçonnement et radier plat (dalle champignon), charges différentes par niveau.

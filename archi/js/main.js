@@ -59,7 +59,7 @@
   $('bar3').onclick = e => { const v = e.target.dataset && e.target.dataset.v; if (!v) return; if (v === 'png') A.v3.snapshot(2, b => A.download((A.doc.name || 'plan').replace(/[^\w\-]+/g, '-') + '-3d.png', b)); else if (v === 'panel') $('panel3').classList.toggle('open'); else A.v3.preset(v); };
 
   // ---------- furniture picker (header, visible with the Meuble tool) ----------
-  const fs = $('furnSel'); Object.keys(A.FURN).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = A.FURN[k][0]; fs.appendChild(o); });
+  const fs = $('furnSel'); (A.FURN_CATS || ['']).forEach(cat => { const g = document.createElement('optgroup'); g.label = cat; Object.keys(A.FURN).filter(k => (A.FURN[k][5] || '') === cat).forEach(k => { const o = document.createElement('option'); o.value = k; o.textContent = A.FURN[k][0]; g.appendChild(o); }); if (g.children.length) fs.appendChild(g); });
   fs.onchange = () => { A.furnKind = fs.value; A.updatePreview(); A.redraw(); }; fs.value = A.furnKind;
 
   // ---------- 3D rendering panel (materials, roof, sun) ----------
@@ -143,7 +143,7 @@
     const box = $('props'); box.innerHTML = ''; const sel = A.sel.map(A.item).filter(Boolean);
     if (!sel.length) { $('propsTitle').textContent = 'Réglages des murs'; if (A.lib) A.lib.activeProps(box); box.appendChild(field('Épaisseur (m)', A.doc.defaults.th, 0.01, (v, d) => { d.defaults.th = v; }));
       box.appendChild(field('Hauteur (m)', A.doc.defaults.h, 0.05, (v, d) => { d.defaults.h = v; })); const m = document.createElement('p'); m.className = 'muted'; m.textContent = 'Valables pour les prochains murs. Sélectionnez un élément pour modifier ses propriétés.'; box.appendChild(m); return; }
-    const names = { wall: 'Mur', line: 'Ligne', door: 'Porte', window: 'Fenêtre', dim: 'Cote', text: 'Texte', furn: 'Meuble', col: 'Poteau', beam: 'Poutre', voile: 'Voile', rail: 'Garde-corps', claustra: 'Claustra', stair: 'Escalier' };
+    const names = { wall: 'Mur', line: 'Ligne', door: 'Porte', window: 'Fenêtre', dim: 'Cote', text: 'Texte', furn: 'Meuble', col: 'Poteau', beam: 'Poutre', voile: 'Voile', rail: 'Garde-corps', claustra: 'Claustra', stair: 'Escalier', arch: 'Arcade / vide' };
     $('propsTitle').textContent = sel.length > 1 ? sel.length + ' éléments' : names[sel[0].t];
     const each = (fn) => d => sel.forEach(s => fn(d.items.find(i => i.id === s.id)));
     if (sel.length === 1) { const it = sel[0];
@@ -157,7 +157,7 @@
         box.appendChild(field('Rotation (°)', it.rot || 0, 5, (v, d) => { d.items.find(i => i.id === it.id).rot = v % 360; }, 0)); }
       if (it.t === 'col') box.appendChild(field('Section (m)', it.a, 0.05, (v, d) => { d.items.find(i => i.id === it.id).a = v; }));
       if (it.t === 'line' || it.t === 'dim' || it.t === 'beam') { const p = document.createElement('p'); p.className = 'muted'; p.textContent = 'Longueur : ' + A.fmt(A.dist(it.a, it.b)) + ' m'; box.appendChild(p); }
-      if (A.isOpening(it)) { box.appendChild(field('Largeur (m)', it.w, 0.05, (v, d) => { d.items.find(i => i.id === it.id).w = v; })); box.appendChild(field('Hauteur (m)', it.h, 0.05, (v, d) => { d.items.find(i => i.id === it.id).h = v; }));
+      if (A.isOpening(it) && it.t !== 'arch') { box.appendChild(field('Largeur (m)', it.w, 0.05, (v, d) => { d.items.find(i => i.id === it.id).w = v; })); box.appendChild(field('Hauteur (m)', it.h, 0.05, (v, d) => { d.items.find(i => i.id === it.id).h = v; }));
         box.appendChild(field('Allège (m)', it.sill, 0.05, (v, d) => { d.items.find(i => i.id === it.id).sill = v; }, 0));
         const r = document.createElement('div'); r.className = 'row btns'; [['flip', 'Inverser le côté'], ['mirror', it.t === 'door' ? 'Charnière' : null]].forEach(([k, t]) => { if (!t) return; const b = document.createElement('button'); b.textContent = t; b.onclick = () => A.edit(d => { const x = d.items.find(i => i.id === it.id); x[k] = !x[k]; }); r.appendChild(b); }); box.appendChild(r); }
       if (it.t === 'text') { const r = document.createElement('label'); r.className = 'row'; r.innerHTML = '<span>Texte</span>'; const i = document.createElement('input'); i.value = it.s; i.onchange = () => i.value.trim() ? A.edit(d => { d.items.find(x => x.id === it.id).s = i.value.trim(); }) : A.emit(); r.appendChild(i); box.appendChild(r);

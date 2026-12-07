@@ -221,7 +221,7 @@
     { const ft = A.lib && A.lib.active('foot'); S.footMin = ft && ft.kind === 'isolee' ? ft.b || 0 : 0; }
     const p = doc.struct.p, m = S.mat(p), warn = [], res = { params: Object.assign({}, p), mat: m, warnings: warn, errors: [], sig: S.sig(doc), columns: [], beams: [], panels: [], slab: null };
     const cols = S.columns(); if (!cols.length) { res.errors.push('Aucun poteau : posez des poteaux (outil Poteau, touche P) ou utilisez « Placer les poteaux automatiquement ».'); return res; }
-    const lab = S.labels(), beams = S.beams(), cells = S.cells(cols, beams), walls = doc.items.filter(i => i.t === 'wall' && A.shown(i)), H = walls.length ? Math.max(...walls.map(w => w.h)) : doc.defaults.h;
+    const lab = S.labels(), beams = S.beams(), cells = S.cells(cols, beams), walls = doc.items.filter(i => i.t === 'wall' && A.shown(i)), H = doc.levels && doc.levels.some(l => l && l.h > 0) ? A.levelH(0) : walls.length ? Math.max(...walls.map(w => w.h)) : doc.defaults.h;
     const nInter = Math.max(0, Math.round(p.nlev) - 1), topSlab = p.top === 'dalle', needSlab = nInter >= 1 || topSlab;
     if (!beams.length) warn.push('Aucune poutre trouvée : les poutres se déduisent des poteaux alignés sur un mur ou reliés par une poutre dessinée.');
     // --- slab thickness: smallest h (cm steps) that passes bending and shear on every panel

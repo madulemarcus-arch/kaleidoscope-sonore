@@ -76,8 +76,13 @@
     const n = Math.max(0, Math.min(72, Math.round(na))); c.a = Array.from({ length: n }, (_, i) => ({ n: String(i + 1), v: r3(i * (da0 || (n ? 360 / n : 0))) })); });
   AX.addRing = () => A.edit(d => { const r = d.grid.cyl.r, last = r[r.length - 1], st = r.length > 1 ? last.v - r[r.length - 2].v : 3; r.push({ n: 'R' + (r.length + 1), v: r3(last ? last.v + st : st) }); });
   AX.addAngle = () => A.edit(d => { const a = d.grid.cyl.a, last = a[a.length - 1], st = a.length > 1 ? last.v - a[a.length - 2].v : 45; a.push({ n: String(a.length + 1), v: r3(last ? last.v + st : 0) }); });
-  AX.setLevels = n => A.edit(d => { d.struct.p.nlev = Math.max(1, Math.min(10, Math.round(n))); });
-  AX.setStoreyH = h => A.edit(d => { if (!(h >= 2)) return; const old = d.defaults.h; d.items.forEach(i => { if (i.t === 'wall' && Math.abs(i.h - old) < 1e-9) i.h = h; }); d.defaults.h = r3(h); });
+  AX.setLevels = n => A.edit(d => { const before = A.levels(); d.struct.p.nlev = Math.max(1, Math.min(10, Math.round(n))); retarget(d, before); });
+  // walls that had the old height of their levels follow the new one (custom heights are kept)
+  const retarget = (d, before) => { const after = A.levels(), all = after.map((_, i) => i); d.items.forEach(w => { if (w.t !== 'wall' && w.t !== 'voile') return; const lvs = (w.lv || all).filter(k => k < after.length), ob = Math.max(...lvs.map(k => (before[Math.min(k, before.length - 1)] || before[0]).h));
+    if (w.h && Math.abs(w.h - ob) < 1e-9) w.h = r3(Math.max(...lvs.map(k => after[k].h))); }); if (A.openx) A.openx.alignAll(d); };
+  AX.setStoreyH = h => A.edit(d => { if (!(h >= 2)) return; const before = A.levels(); d.defaults.h = r3(h); d.levels = d.levels.map(l => { const x = Object.assign({}, l); delete x.h; return x; }); retarget(d, before); });
+  AX.setLevel = (i, k, v) => A.edit(d => { if (!isFinite(v) || (k === 'h' && !(v >= 2)) || (k === 'lint' && !(v >= 1.2))) return; const before = A.levels(); while (d.levels.length <= i) d.levels.push({}); d.levels[i] = Object.assign({}, d.levels[i], { [k]: r3(v) }); retarget(d, before); });
+  AX.setLintAll = v => A.edit(d => { if (!(v >= 1.2)) return; d.levels = Array.from({ length: A.nLevels() }, (_, i) => Object.assign({}, d.levels[i], { lint: r3(v) })); if (A.openx) A.openx.alignAll(d); });
   AX.setAnchor = v => A.edit(d => { if (v >= 0.3 && v <= 6) d.grid.anchor = r3(v); });
   // columns at every intersection (not on an existing column), optionally with a beam along every axis between neighbouring columns
   AX.place = withBeams => { const res = { cols: 0, beams: 0 }, pts = AX.intersections(), d0 = A.doc; if (!pts.length) return res;
@@ -86,7 +91,7 @@
     A.edit(d => { const lay = d.layers.some(l => l.id === 'str') ? 'str' : d.active; newCols.forEach(q => { d.items.push({ id: A.uid(), t: 'col', p: q.p.slice(), a: 0.2, layer: lay }); res.cols++; });
       links.forEach(([a, b]) => { d.items.push({ id: A.uid(), t: 'beam', a: a.slice(), b: b.slice(), layer: lay }); res.beams++; }); });
     return res; };
-  AX.levels = () => { const N = Math.max(1, Math.round(A.doc.struct.p.nlev)), H = A.doc.defaults.h; return { N, H, list: Array.from({ length: N + 1 }, (_, i) => ({ name: i === N ? 'Toiture' : i === 0 ? 'RDC' : 'R+' + i, z: r3(i * H) })), total: r3(N * H), D: A.doc.grid.anchor }; };
+  AX.levels = () => { const LV = A.levels(), N = LV.length, tot = A.totalH(); return { N, H: LV[0].h, list: LV.map((l, i) => ({ name: A.levelName(i), z: r3(l.z), h: l.h, lint: l.lint })).concat([{ name: 'Toiture', z: r3(tot) }]), total: r3(tot), D: A.doc.grid.anchor, lv: LV }; };
 
   // ---------- section sketch: ground, storeys and foundation depth ----------
   AX.sectionSVG = () => { const L = AX.levels(), W = 290, top = 22, total = L.total + L.D + 0.5, s = Math.min(34, 200 / total), gy = top + L.total * s, bx = 104, bw = 78, fy = gy + L.D * s, f = (v, n = 2) => A.fmt(v, n), out = [];
@@ -94,6 +99,7 @@
     out.push(`<line x1="8" y1="${gy}" x2="${bx + bw + 6}" y2="${gy}" stroke="currentColor" stroke-width="1.6"/>`, `<text x="${bx + bw + 8}" y="${gy + 16}" font-size="9.5" fill="currentColor" opacity=".75">T.N. ±0,00</text>`);
     const ft = Math.min(0.4, L.D * 0.8) * s; out.push(`<rect x="${bx - 12}" y="${fy - ft}" width="${bw + 24}" height="${ft}" fill="#8b95a6" stroke="currentColor"/>`, `<rect x="${bx + bw / 2 - 5}" y="${gy}" width="10" height="${Math.max(0, fy - ft - gy)}" fill="#8b95a6" stroke="currentColor" stroke-width=".8"/>`);
     out.push(`<rect x="${bx}" y="${top}" width="${bw}" height="${L.total * s}" fill="none" stroke="#5aa9ff" stroke-width="1.4"/>`);
+    L.lv.forEach((l, i) => { const y = gy - (l.z + l.lint) * s; out.push(`<line x1="${bx}" y1="${y}" x2="${bx + 14}" y2="${y}" stroke="#e5b044" stroke-width="1.2"/>`); });
     L.list.forEach((l, i) => { const y = gy - l.z * s; out.push(`<line x1="${bx}" y1="${y}" x2="${bx + bw}" y2="${y}" stroke="#5aa9ff" stroke-width="${i === L.N ? 2.2 : 1.2}"/>`, `<text x="${bx + bw + 8}" y="${y + 3.5}" font-size="10" fill="currentColor">${l.name} <tspan opacity=".7">+${f(l.z)}</tspan></text>`); });
     out.push(`<line x1="${bx - 26}" y1="${gy}" x2="${bx - 26}" y2="${fy}" stroke="#e5b044" stroke-width="1.4" marker-start="url(#arr)" marker-end="url(#arr)"/>`, `<text x="${bx - 30}" y="${(gy + fy) / 2}" font-size="10" fill="#e5b044" text-anchor="end" dominant-baseline="middle">D = ${f(L.D)} m</text>`);
     out.push(`<text x="${bx - 30}" y="${top + 6}" font-size="10" fill="currentColor" text-anchor="end" opacity=".8">H = ${f(L.total)} m</text>`);
@@ -112,17 +118,18 @@
       <section><h2>Anneaux (rayons)</h2>${cylRows('r', 'Rayon (m)')}<button class="wide" data-act="addRing">+ Anneau</button></section><section><h2>Axes radiaux (angles)</h2>${cylRows('a', 'Angle (°)')}<button class="wide" data-act="addAngle">+ Axe radial</button></section>`
       : `<section><h2>Axes X (1, 2, 3…)</h2>${rows('x')}</section><section><h2>Axes Y (A, B, C…)</h2>${rows('y')}</section>`}
     <section><h2>Niveaux (Z)</h2><label class="row"><span>Étages</span><select data-k="lev">${Array.from({ length: 10 }, (_, i) => `<option value="${i + 1}"${i + 1 === L.N ? ' selected' : ''}>${i ? 'R+' + i : 'RDC seul'}</option>`).join('')}</select></label>
-      <label class="row"><span>Hauteur d'étage (m)</span><input type="number" step="0.05" min="2" max="6" data-k="hs" value="${L.H}"></label><label class="row"><span>Ancrage D (m)</span><input type="number" step="0.1" min="0.3" max="6" data-k="anc" value="${L.D}" title="Profondeur d'ancrage de la fondation sous le terrain naturel"></label>
+      <label class="row"><span>Hauteur d'étage, tous (m)</span><input type="number" step="0.05" min="2" max="6" data-k="hs" value="${L.H}"></label><label class="row"><span>Hauteur sous linteau, tous (m)</span><input type="number" step="0.05" min="1.2" max="5" data-k="lintall" value="${L.lv[0].lint}" title="Hauteur du dessus des ouvertures (linteau) au-dessus du plancher"></label>
+      <table class="axt"><tr><th>Niveau</th><th>Étage (m)</th><th>Linteau (m)</th><th>Cote</th></tr>${L.lv.map((l, i) => `<tr><td>${A.levelName(i)}</td><td><input type="number" step="0.05" data-k="lh:${i}" value="${l.h}" aria-label="Hauteur du niveau ${A.levelName(i)}"></td><td><input type="number" step="0.05" data-k="lt:${i}" value="${l.lint}" aria-label="Hauteur du linteau du niveau ${A.levelName(i)}"></td><td class="pos" data-lz="${i}">+${A.fmt(l.z)}</td></tr>`).join('')}</table><label class="row"><span>Ancrage D (m)</span><input type="number" step="0.1" min="0.3" max="6" data-k="anc" value="${L.D}" title="Profondeur d'ancrage de la fondation sous le terrain naturel"></label>
       <div id="axSec">${AX.sectionSVG()}</div><p class="muted" id="axInfo"></p></section>
     <section><h2>Affichage</h2><label class="chk"><input type="checkbox" data-o="fade"${g.fade !== false ? ' checked' : ''}> Griser les axes dès que les murs sont tracés</label><label class="chk"><input type="checkbox" data-o="bubbles"${g.bubbles !== false ? ' checked' : ''}> Bulles de repérage</label>
       <label class="chk"><input type="checkbox" data-o="snap"${g.snap !== false ? ' checked' : ''}> Accrochage aux axes en dessin 2D</label></section>
     <section><h2>Structure sur les axes</h2><button class="wide" data-act="cols">Poteaux à chaque intersection</button><button class="wide" data-act="beams">Poteaux et poutres sur les axes</button><button class="wide" data-act="fit">Tout voir</button><p class="muted" id="axMsg"></p></section>`; };
-  const refresh = () => { if (!box) return; const g = G(), L = AX.levels(), s = JSON.stringify([g.sys, g.x.length, g.y.length, g.cyl.r.length, g.cyl.a.length, g.cyl.r.map(r => r.n + r.v), g.cyl.a.map(a => a.n + a.v), g.x.map(a => a.n), g.y.map(a => a.n)]);
+  const refresh = () => { if (!box) return; const g = G(), L = AX.levels(), s = JSON.stringify([g.sys, g.x.length, g.y.length, g.cyl.r.length, g.cyl.a.length, g.cyl.r.map(r => r.n + r.v), g.cyl.a.map(a => a.n + a.v), g.x.map(a => a.n), g.y.map(a => a.n), A.nLevels()]);
     if (s !== sig || !box.firstChild) { sig = s; box.innerHTML = build(); }
     else { // same structure: update values in place so that typing and tabbing are not interrupted
       const set = (el, v) => { if (el && el !== document.activeElement) el.value = v; };
       ['x', 'y'].forEach(k => g[k].forEach((a, i) => { set(box.querySelector(`[data-k="sp:${k}:${i}"]`), i ? r3(a.p - g[k][i - 1].p) : a.p); const t = box.querySelector(`[data-pos="${k}:${i}"]`); if (t) t.textContent = A.fmt(a.p); }));
-      set(box.querySelector('[data-k=hs]'), L.H); set(box.querySelector('[data-k=anc]'), L.D); set(box.querySelector('[data-k=lev]'), L.N); const sv = $('axSec'); if (sv) sv.innerHTML = AX.sectionSVG(); }
+      set(box.querySelector('[data-k=hs]'), L.H); set(box.querySelector('[data-k=lintall]'), L.lv[0].lint); L.lv.forEach((l, i) => { set(box.querySelector(`[data-k="lh:${i}"]`), l.h); set(box.querySelector(`[data-k="lt:${i}"]`), l.lint); const t = box.querySelector(`[data-lz="${i}"]`); if (t) t.textContent = '+' + A.fmt(l.z); }); set(box.querySelector('[data-k=anc]'), L.D); set(box.querySelector('[data-k=lev]'), L.N); const sv = $('axSec'); if (sv) sv.innerHTML = AX.sectionSVG(); }
     const info = $('axInfo'); if (info) info.textContent = `${L.N} niveau${L.N > 1 ? 'x' : ''} (${L.N > 1 ? 'R+' + (L.N - 1) : 'RDC'}), hauteur totale ${A.fmt(L.total)} m, fondation à −${A.fmt(L.D)} m.`; };
   if (box) {
     box.addEventListener('click', e => { const t = e.target.closest('button'); if (!t) return; const d = t.dataset;
@@ -136,7 +143,7 @@
       if (!k) return; const p = k.split(':');
       if (p[0] === 'name') AX.rename(p[1], +p[2], t.value); else if (p[0] === 'sp') AX.setSpacing(p[1], +p[2], v);
       else if (p[0] === 'cn') A.edit(d => { d.grid.cyl[p[1]][+p[2]].n = String(t.value).trim().slice(0, 6) || d.grid.cyl[p[1]][+p[2]].n; }); else if (p[0] === 'cv') A.edit(d => { if (isFinite(v) && (p[1] !== 'r' || v > 0)) d.grid.cyl[p[1]][+p[2]].v = v; });
-      else if (k === 'cx' || k === 'cy') A.edit(d => { if (isFinite(v)) d.grid.cyl.c[k === 'cx' ? 0 : 1] = v; }); else if (k === 'lev') AX.setLevels(v); else if (k === 'hs') AX.setStoreyH(v); else if (k === 'anc') AX.setAnchor(v); });
+      else if (k === 'cx' || k === 'cy') A.edit(d => { if (isFinite(v)) d.grid.cyl.c[k === 'cx' ? 0 : 1] = v; }); else if (k === 'lev') AX.setLevels(v); else if (k === 'hs') AX.setStoreyH(v); else if (k === 'lintall') AX.setLintAll(v); else if (p[0] === 'lh') AX.setLevel(+p[1], 'h', v); else if (p[0] === 'lt') AX.setLevel(+p[1], 'lint', v); else if (k === 'anc') AX.setAnchor(v); });
   }
   A.on(refresh);
 })();
