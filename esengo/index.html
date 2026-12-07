@@ -556,7 +556,7 @@
       <div class="cards"><div class="card"><small>Ventes</small><b>${R.ventes}</b></div><div class="card"><small>Installations ou refus</small><b>${R.inst}</b></div><div class="card"><small>Dû à CISPOLSTORE</small><b>${money(R.du)}</b></div></div>
       <div class="cards" style="margin-top:8px"><div class="card"><small>Payé dans le mois</small><b class="ok">${money(R.paye)}</b></div><div class="card"><small>Reste</small><b class="${R.reste > 0 ? 'bad' : ''}">${money(R.reste)}</b></div></div>
       <h2>Validation (art. 10.2)</h2>
-      <div class="card"><p><b>ESENGO TECH</b> ${val('esengo')}</p><p><b>CISPOLSTORE</b> ${val('cispol')}</p><p class="msg">Arrêté au plus tard le 5 du mois suivant. Une donnée non contestée sous 7 jours est réputée acceptée (art. 10.3).</p><div class="acts" style="justify-content:flex-start"><button type="button" data-csv="${ym}">Télécharger (CSV)</button><button type="button" data-copy="${ym}">Copier le relevé</button></div></div>
+      <div class="card"><p><b>ESENGO TECH</b> ${val('esengo')}</p><p><b>CISPOLSTORE</b> ${val('cispol')}</p><p class="msg">Arrêté au plus tard le 5 du mois suivant. Une donnée non contestée sous 7 jours est réputée acceptée (art. 10.3).</p><div class="acts" style="justify-content:flex-start"><button type="button" class="primary" data-pdf="${ym}">Télécharger (PDF)</button><button type="button" data-csv="${ym}">Télécharger (CSV)</button><button type="button" data-copy="${ym}">Copier le relevé</button></div></div>
       <h2>Dossiers du mois</h2>${R.list.length ? `<ul>${R.list.map(({ d, r }) => `<li class="dos" data-open="${esc(d.id)}"><div class="grow"><b>${esc(d.client)}</b><span>Vente ${esc(fd(d.dateVente))} · installation ${esc(fd(d.installeLe || d.refusLe))}</span></div><div class="r"><b>${money(r.du)}</b><span class="msg">payé ${money(r.paye)} · reste ${money(r.reste)}</span></div></li>`).join('')}</ul>` : '<ul><li class="empty">Aucun dossier ce mois-là.</li></ul>'}`;
   };
   const vJournal = () => `<p class="msg">Chaque saisie est enregistrée avec l’heure et l’entreprise choisie. Le journal est inclus dans l’export complet.</p>
@@ -589,6 +589,65 @@
     $('fab').setAttribute('aria-label', newLbl());
   };
 
+  // ---------- PDF of the monthly statement (minimal writer: A4, Helvetica, no dependency, works offline) ----------
+  // Helvetica glyph widths for ASCII 32..126 (1/1000 em); accented letters use their base letter
+  const HW = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584];
+  // Characters outside Latin-1 that exist in WinAnsi, or that we replace (narrow no-break space of fr-FR numbers, minus sign)
+  const WIN = { '’': 0x92, '‘': 0x91, '“': 0x93, '”': 0x94, '…': 0x85, '–': 0x96, '—': 0x97, 'œ': 0x9c, '€': 0x80, '−': 0x2d, ' ': 0x20, ' ': 0x20 };
+  const pdfStr = s => [...String(s ?? '')].map(ch => { const c = WIN[ch] ?? ch.charCodeAt(0); return String.fromCharCode(c > 255 ? 63 : c); }).join('');
+  const glyph = ch => { let c = ch.charCodeAt(0); if (c < 32 || c > 126) { c = ch.normalize('NFD').charCodeAt(0); } return c >= 32 && c <= 126 ? HW[c - 32] : 556; };
+  const tw = (s, size, bold) => [...pdfStr(s)].reduce((a, ch) => a + glyph(ch), 0) * size / 1000 * (bold ? 1.06 : 1);
+  const clip = (s, w, size, bold) => { s = String(s ?? ''); if (tw(s, size, bold) <= w) return s; while (s.length > 1 && tw(s + '…', size, bold) > w) s = s.slice(0, -1); return s + '…'; };
+  const pdfEsc = s => s.replace(/[\\()]/g, m => '\\' + m);
+  const buildReleve = ym => {
+    const R = releveData(ym), v = data.rel[ym] || {}, pages = [], INK = '0.23 0.14 0.06', MUTE = '0.52 0.4 0.29', GOLD = '0.898 0.643 0.165', SOFT = '0.95 0.89 0.74';
+    const month = monthName(ym).replace(/^./, c => c.toUpperCase());
+    let ops = null, y = 0;
+    const T = (x, yy, s, o = {}) => { const size = o.size || 10, w = tw(s, size, o.bold), xx = o.align === 'r' ? x - w : o.align === 'c' ? x - w / 2 : x; ops.push(`BT ${o.rgb || INK} rg /F${o.bold ? 2 : 1} ${size} Tf ${xx.toFixed(1)} ${(842 - yy).toFixed(1)} Td (${pdfEsc(pdfStr(s))}) Tj ET`); };
+    const Box = (x, yy, w, h, rgb) => ops.push(`${rgb} rg ${x} ${(842 - yy - h).toFixed(1)} ${w} ${h} re f`);
+    const Rule = (yy, x1 = 40, x2 = 555) => ops.push(`0.85 0.75 0.5 RG 0.5 w ${x1} ${(842 - yy).toFixed(1)} m ${x2} ${(842 - yy).toFixed(1)} l S`);
+    const newPage = first => {
+      ops = []; pages.push(ops);
+      Box(0, 0, 595, first ? 78 : 40, GOLD);
+      T(40, first ? 38 : 25, 'ESENGO', { size: first ? 22 : 14, bold: 1 }); T(555, first ? 38 : 25, 'Relevé mensuel · ' + month, { size: first ? 12 : 10, bold: 1, align: 'r' });
+      if (first) { T(40, 58, 'Registre ESENGO TECH × CISPOLSTORE', { size: 10 }); T(555, 58, 'Arrêté selon le contrat-cadre (Annexe 4, art. 10.2)', { size: 9, align: 'r' }); }
+      y = first ? 112 : 70;
+    };
+    const tableHead = () => { Box(40, y - 12, 515, 18, SOFT); [['Client', 46], ['Vente', 205], ['Installation', 270]].forEach(([l, x]) => T(x, y, l, { size: 9, bold: 1 })); [['Total dû', 420], ['Payé', 490], ['Reste', 555]].forEach(([l, x]) => T(x, y, l, { size: 9, bold: 1, align: 'r' })); y += 20; };
+    newPage(true);
+    const stats = [['Ventes', String(R.ventes)], ['Installations ou refus', String(R.inst)], ['Dû à CISPOLSTORE', money(R.du)], ['Payé dans le mois', money(R.paye)], ['Reste à payer', money(R.reste)]];
+    stats.forEach(([l, val], i) => { const x = 40 + i * 104; T(x, y, l, { size: 8, rgb: MUTE }); T(x, y + 16, val, { size: 12, bold: 1 }); });
+    y += 40; Rule(y - 12);
+    T(40, y, 'Validation du relevé', { size: 11, bold: 1 }); y += 16;
+    ['esengo', 'cispol'].forEach(s => { T(46, y, SIDES[s], { size: 10, bold: 1 }); T(160, y, v[s] ? 'Validé le ' + fd(v[s]) : 'En attente de validation', { size: 10, rgb: v[s] ? INK : MUTE }); y += 15; });
+    y += 14; T(40, y, 'Dossiers du mois (' + R.list.length + ')', { size: 11, bold: 1 }); y += 20; tableHead();
+    if (!R.list.length) { T(46, y, 'Aucun dossier ce mois-là.', { size: 10, rgb: MUTE }); y += 18; }
+    R.list.forEach(({ d, r }, i) => {
+      if (y > 790) { newPage(false); tableHead(); }
+      if (i % 2) Box(40, y - 12, 515, 17, '0.985 0.965 0.92');
+      T(46, y, clip(d.client, 150, 9), { size: 9 }); T(205, y, fd(d.dateVente), { size: 9 }); T(270, y, d.installeLe || d.refusLe ? fd(d.installeLe || d.refusLe) : '—', { size: 9 });
+      T(420, y, money(r.du), { size: 9, align: 'r' }); T(490, y, money(r.paye), { size: 9, align: 'r' }); T(555, y, money(r.reste), { size: 9, align: 'r', bold: r.reste > 0.005 });
+      y += 17;
+    });
+    y += 6; Rule(y - 10);
+    T(40, y + 4, 'Les montants dus, payés et restants du résumé concernent les installations et refus du mois ; le tableau liste aussi les ventes et paiements du mois.', { size: 8, rgb: MUTE });
+    y += 30;
+    if (y > 700) newPage(false);
+    T(40, y, 'Signatures', { size: 11, bold: 1 }); y += 14;
+    [[40, 'esengo'], [305, 'cispol']].forEach(([x, s]) => { ops.push(`0.85 0.75 0.5 RG 0.8 w ${x} ${(842 - y - 80).toFixed(1)} 250 80 re S`); T(x + 8, y + 16, SIDES[s], { size: 10, bold: 1 }); T(x + 8, y + 30, 'Lu et approuvé' + (v[s] ? ' le ' + fd(v[s]) : ''), { size: 9, rgb: MUTE }); T(x + 8, y + 70, 'Nom et signature', { size: 8, rgb: MUTE }); });
+    pages.forEach((pg, i) => { ops = pg; Rule(812); T(40, 826, 'ESENGO · Relevé ' + month + ' · édité le ' + fd(today()), { size: 8, rgb: MUTE }); T(555, 826, 'Page ' + (i + 1) + ' / ' + pages.length, { size: 8, rgb: MUTE, align: 'r' }); });
+    // Objects: 1 catalog, 2 pages, 3-4 fonts, 5 info, then (page, content) pairs
+    const n = pages.length, objs = ['<< /Type /Catalog /Pages 2 0 R >>', `<< /Type /Pages /Kids [${pages.map((_, i) => (6 + 2 * i) + ' 0 R').join(' ')}] /Count ${n} >>`,
+      '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
+      `<< /Title (${pdfEsc(pdfStr('Relevé ESENGO ' + month))}) /Creator (ESENGO) /Producer (ESENGO) >>`];
+    pages.forEach((pg, i) => { const c = pg.join('\n'); objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${7 + 2 * i} 0 R >>`, `<< /Length ${c.length} >>\nstream\n${c}\nendstream`); });
+    let out = '%PDF-1.4\n%\xe2\xe3\xcf\xd3\n'; const offs = [];
+    objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+    const xref = out.length;
+    out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n` + offs.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('') + `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R /Info 5 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+    return Uint8Array.from(out, ch => ch.charCodeAt(0));
+  };
+
   // ---------- Events ----------
   const csvCell = v => { const s = String(v ?? ''); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const dossiersCsv = list => {
@@ -600,8 +659,9 @@
   const copy = async t => { try { await navigator.clipboard.writeText(t); NZ.toast('📋 Copié'); try { localStorage.setItem(EXPKEY, today()); } catch (e) {} } catch (e) { NZ.toast('⚠ Copie refusée par le navigateur'); } };
 
   document.addEventListener('click', e => {
-    const t = e.target.closest('[data-open],[data-filt],[data-sav],[data-val],[data-unval],[data-csv],[data-copy],[data-delpro],[data-gotab],[data-settings]');
+    const t = e.target.closest('[data-pdf],[data-open],[data-filt],[data-sav],[data-val],[data-unval],[data-csv],[data-copy],[data-delpro],[data-gotab],[data-settings]');
     if (!t) return;
+    if (t.dataset.pdf) { download('releve-' + t.dataset.pdf + '.pdf', buildReleve(t.dataset.pdf), 'application/pdf'); return NZ.toast('📄 PDF enregistré'); }
     if (t.dataset.open) return openDossier(t.dataset.open);
     if (t.hasAttribute('data-settings')) return openSettings();
     if (t.dataset.gotab) return setTab(t.dataset.gotab);
