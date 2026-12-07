@@ -1,0 +1,33 @@
+# Lance les tests automatiques de ESENGO (contrôles statiques + parcours dans Chromium).
+name: Tests ESENGO
+on:
+  push:
+    branches: [main]
+    paths: ['esengo/**', 'tests/esengo/**', '.github/workflows/tests-esengo.yml']
+  pull_request:
+    paths: ['esengo/**', 'tests/esengo/**', '.github/workflows/tests-esengo.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: tests-esengo-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  tests:
+    runs-on: ubuntu-24.04 # Playwright 1.56 does not support the newer ubuntu-latest image
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+      - name: Installer Playwright et Chromium
+        working-directory: tests
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Lancer les tests
+        working-directory: tests
+        run: node esengo/run.js
