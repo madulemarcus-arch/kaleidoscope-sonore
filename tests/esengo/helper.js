@@ -7,6 +7,8 @@ async function launch(opts = {}) {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined, args: ['--no-sandbox'] });
   const ctx = await browser.newContext({ viewport: { width: 420, height: 900 }, acceptDownloads: true, serviceWorkers: 'block' });
   await ctx.addInitScript(() => { try { if (!localStorage.getItem('esengo-fx-v1')) localStorage.setItem('esengo-fx-v1', 'off'); } catch (e) {} });
+  // The app is configured for the real shared server: local tests always get an empty config (local registry mode)
+  if (!opts.config) await ctx.route('**/config.js', r => r.fulfill({ contentType: 'text/javascript', body: 'window.ESENGO_CONFIG = {};' }));
   const page = await ctx.newPage(), errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error' && !/vibrate/.test(m.text())) errors.push(m.text()); });

@@ -276,6 +276,17 @@
   .toast { bottom: calc(92px + env(safe-area-inset-bottom)); }
   @media (prefers-reduced-motion: reduce) { nav::before { transition: none; } nav button[aria-selected="true"] svg.ti { animation: none; } }
   @media print { nav, .fab { display: none; } }
+  /* Shared registry: sign-in gate, live indicator, team list */
+  #gate { position: fixed; inset: 0; z-index: 95; display: flex; align-items: center; justify-content: center; padding: 16px; overflow: auto; background: radial-gradient(700px 420px at 50% -80px, rgba(0, 209, 248, .28), transparent 70%), var(--bg); }
+  #gate[hidden] { display: none; }
+  .gatebox { width: 100%; max-width: 380px; text-align: center; } .gatebox h2 { color: var(--text); margin: 8px 0 4px; justify-content: center; } .gatebox h2::after { display: none; }
+  .gatebox form { display: grid; gap: 10px; text-align: left; margin-top: 12px; } .gatebox label { font-size: .85rem; color: var(--muted); font-weight: 600; }
+  .gatebox .chips { justify-content: center; } .gatebox .err { color: #b3261e; min-height: 1.2em; font-size: .9rem; margin: 0; text-align: center; }
+  html.locked #gate { display: none; }
+  .pill.sync { position: absolute; right: 18px; bottom: 12px; z-index: 3; font-size: .78rem; padding: 4px 10px; }
+  .pill.sync.live::before { content: '● '; color: #19a35a; } .pill.sync.off::before { content: '● '; color: #c0392b; } .pill.sync.sync::before { content: '● '; color: #ffa502; }
+  .team { list-style: none; padding: 0; margin: 8px 0; display: grid; gap: 6px; } .team li { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; }
+  .team li small { display: block; color: var(--muted); } .team .code { font: 700 1.1rem/1 ui-monospace, monospace; letter-spacing: .12em; }
 </style>
 </head>
 <body>
@@ -283,6 +294,7 @@
   <header>
     <div class="ht"><h1><span class="coin" aria-hidden="true">E</span>ESENGO</h1><small>Registre ESENGO TECH × CISPOLSTORE</small></div>
     <span id="sidePill" class="pill" hidden></span>
+    <span id="syncPill" class="pill sync" hidden></span>
     <button type="button" id="settingsBtn" class="iconbtn" aria-label="Réglages">⚙</button>
   </header>
 
@@ -341,6 +353,17 @@
   </div>
 </div>
 
+<div id="gate" role="dialog" aria-modal="true" aria-labelledby="gateTitle" hidden>
+  <div class="gatebox">
+    <div class="coin big" aria-hidden="true">E</div>
+    <h2 id="gateTitle">ESENGO</h2>
+    <div id="gateBody"></div>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="vendor/supabase.js"></script>
+<script src="sync.js"></script>
 <script src="fx.js"></script>
 <script>
 (() => {
@@ -369,8 +392,8 @@
   const P0 = { part: 60, minimum: 25, deplacement: 15, urgence: 10, commission: 5, penPaie: 1, penInstall: 10, penInstallMax: 50, delaiH: 48, paieH: 48, garantieMois: 3, seuil: 85, feries: '01-01,01-04,01-16,01-17,04-06,05-01,05-17,06-30,08-01,08-02,12-25' };
   const data = { P: { ...P0 }, dos: [], pro: [], sav: [], jou: [], rel: {}, side: '', welcomed: false };
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) { Object.assign(data, s); data.P = { ...P0, ...(s.P || {}) }; } } catch (e) {}
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { NZ.toast('⚠ Enregistrement impossible : stockage plein'); } };
-  const log = (action, cible, detail) => { data.jou.unshift({ id: uid(), le: loc(new Date()), side: data.side || '', action, cible: cible || '', detail: detail || '' }); if (data.jou.length > 800) data.jou.length = 800; };
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { NZ.toast('⚠ Enregistrement impossible : stockage plein'); } if (window.ESync && ESync.active) ESync.push(); };
+  const log = (action, cible, detail) => { data.jou.unshift({ id: uid(), le: loc(new Date()), side: data.side || '', action, cible: cible || '', detail: detail || '' }); if (data.jou.length > 800 && !(window.ESync && ESync.active)) data.jou.length = 800; };
   const U = { tab: 'tableau', filt: 'tous', q: '', mois: '', relM: '' };
   const newLbl = () => data.side === 'cispol' ? 'Nouvelle installation' : 'Nouvelle vente';
 
@@ -729,9 +752,9 @@
     $('sheetTitle').textContent = 'Réglages';
     const hasPin = !!rd(PINKEY), fxm = NZ.fx.mode(), ex = localStorage.getItem(EXPKEY);
     $('sheetBody').innerHTML = `
-      <h2>Je travaille pour</h2>
+      ${ESync.active ? sharedBlock() : `<h2>Je travaille pour</h2>
       <div class="chips"><button type="button" data-side="esengo" aria-pressed="${data.side === 'esengo'}">ESENGO TECH</button><button type="button" data-side="cispol" aria-pressed="${data.side === 'cispol'}">CISPOLSTORE</button></div>
-      <p class="msg">Ce choix est inscrit sur chaque entrée du journal.</p>
+      <p class="msg">Ce choix est inscrit sur chaque entrée du journal.</p>`}
       <h2>Tarifs et règles (Annexe 2)</h2>
       <p class="msg">Ne changez ces valeurs qu’après accord écrit des deux parties (art. 3.2). Chaque modification est inscrite au journal.</p>
       <form id="pForm"><div class="fr">${PF.map(([k, l]) => `<div><label for="pp_${k}">${esc(l)}</label><input id="pp_${k}" type="number" step="0.01" min="0" value="${esc(data.P[k])}"></div>`).join('')}<div class="wide"><label for="pp_feries">Jours fériés (MM-JJ, séparés par des virgules)</label><input id="pp_feries" value="${esc(data.P.feries)}"><p class="msg">Liste par défaut à vérifier avec le calendrier officiel de la RDC.</p></div></div><button class="primary wide" style="width:100%;margin-top:8px">Enregistrer les règles</button></form>
@@ -744,6 +767,7 @@
       <h2>Animation</h2>
       <select id="fxSel" aria-label="Animation"><option value="balanced"${fxm === 'balanced' ? ' selected' : ''}>Normale</option><option value="calm"${fxm === 'calm' ? ' selected' : ''}>Calme</option><option value="off"${fxm === 'off' ? ' selected' : ''}>Aucune</option></select>`;
     openPanel('sheet');
+    wireShared();
     $('sheetBody').querySelectorAll('[data-side]').forEach(b => b.onclick = () => { data.side = b.dataset.side; log('Entreprise choisie', '', SIDES[data.side]); save(); openSettings(); render(); });
     $('pForm').onsubmit = e => {
       e.preventDefault(); const ch = [];
@@ -760,6 +784,7 @@
       const f = $('impFile').files[0]; if (!f) return;
       try {
         const j = JSON.parse(await f.text()); if (!Array.isArray(j.dos)) throw 0;
+        if (ESync.active) { NZ.toast('⚠ Import impossible : il remplacerait le registre de tout le monde'); return; }
         if (!confirm('Remplacer le registre de ce navigateur par ce fichier ? (' + j.dos.length + ' dossier(s))')) return;
         ['dos', 'pro', 'sav', 'jou'].forEach(k => data[k] = Array.isArray(j[k]) ? j[k] : []); data.rel = j.rel || {}; data.P = { ...P0, ...(j.P || {}) };
         log('Import', '', f.name); save(); closePanels(); render(); NZ.toast('✅ Registre importé');
@@ -769,6 +794,83 @@
     if ($('pinOff')) $('pinOff').onclick = () => askCurrent('Retirer le code', () => { wr(PINKEY, null); wr(FAILKEY, null); closePad(); NZ.toast('Code retiré'); openSettings(); });
     $('fxSel').onchange = () => NZ.fx.set($('fxSel').value);
   };
+
+  // ---------- Shared registry (live sync, see sync.js) ----------
+  const PHONE_DOMAIN = '@tel.elongo.app', SIDE_DB = { esengo: 'esengo', cispol: 'cispolstore' }, SIDE_APP = { esengo: 'esengo', cispolstore: 'cispol' };
+  const loginId = raw => { const v = String(raw || '').trim(); if (v.includes('@')) return v; let d = v.replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); else if (d.startsWith('0')) d = '243' + d.slice(1); return d.length >= 8 ? d + PHONE_DOMAIN : ''; };
+  const authPw = p => p.length < 6 ? p + '#elongo' : p;
+  const shownId = e => String(e || '').endsWith(PHONE_DOMAIN) ? '+' + e.slice(0, -PHONE_DOMAIN.length) : e;
+  const gateErr = e => { const m = String((e && (e.code || e.message)) || e); return /Invalid login|invalid_credentials/i.test(m) ? 'Numéro ou mot de passe incorrect.' : /already registered|already_exists/i.test(m) ? 'Ce numéro a déjà un compte : connectez-vous.' : /bad_code/.test(m) ? 'Code d’invitation inconnu.' : /confirm_email/.test(m) ? 'Compte créé : confirmez-le puis connectez-vous.' : /fetch|network/i.test(m) ? 'Pas de réseau. Réessayez.' : 'Erreur : ' + m; };
+  const SIDE_BTNS = (cur) => `<div class="chips"><button type="button" data-gs="esengo" aria-pressed="${cur === 'esengo'}">ESENGO TECH</button><button type="button" data-gs="cispol" aria-pressed="${cur === 'cispol'}">CISPOLSTORE</button></div>`;
+  let gateSide = '', gateTab = 'in';
+  const showGate = html => { $('gateBody').innerHTML = html; $('gate').hidden = false; };
+  const hideGate = () => { $('gate').hidden = true; };
+  const wireSide = () => document.querySelectorAll('[data-gs]').forEach(b => b.onclick = () => { gateSide = b.dataset.gs; document.querySelectorAll('[data-gs]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+  const gate = async state => {
+    if (state === 'signedout') {
+      showGate(`<p class="msg">Registre partagé : chaque modification apparaît chez tous les autres utilisateurs.</p>
+        <div class="chips"><button type="button" id="gIn" aria-pressed="${gateTab === 'in'}">Se connecter</button><button type="button" id="gUp" aria-pressed="${gateTab === 'up'}">Créer un compte</button></div>
+        <form id="gForm"><label for="gTel">Numéro de téléphone</label><input id="gTel" inputmode="tel" autocomplete="username" placeholder="+243 …" required><label for="gPw">Mot de passe (4 caractères minimum)</label><input id="gPw" type="password" autocomplete="${gateTab === 'in' ? 'current-password' : 'new-password'}" minlength="4" required><p class="err" id="gErr" role="alert"></p><button type="submit" class="primary" id="gGo">${gateTab === 'in' ? 'Se connecter' : 'Créer mon compte'}</button></form>`);
+      $('gIn').onclick = () => { gateTab = 'in'; gate('signedout'); }; $('gUp').onclick = () => { gateTab = 'up'; gate('signedout'); };
+      $('gForm').onsubmit = async e => {
+        e.preventDefault(); const id = loginId($('gTel').value), pw = $('gPw').value; $('gErr').textContent = '';
+        if (!id) { $('gErr').textContent = 'Numéro invalide.'; return; } if (pw.length < 4) { $('gErr').textContent = 'Mot de passe trop court.'; return; }
+        $('gGo').disabled = true;
+        try { await (gateTab === 'in' ? ESync.signIn(id, authPw(pw)) : ESync.signUp(id, authPw(pw))); await beginShared(); } catch (x) { $('gErr').textContent = gateErr(x); $('gGo').disabled = false; }
+      };
+    } else if (state === 'noregistre') {
+      showGate(`<p class="msg">Compte ${esc(shownId(ESync.user.email))}. Créez le registre ou rejoignez-le avec le code de l’autre partie.</p>
+        <label>Votre entreprise</label>${SIDE_BTNS(gateSide)}<label for="gName">Votre nom</label><input id="gName" autocomplete="name" maxlength="40" placeholder="Prénom Nom">
+        <form id="gNew"><label for="gReg">Nom du registre</label><input id="gReg" maxlength="60" value="Registre ESENGO × CISPOLSTORE"><button type="submit" class="primary">Créer le registre</button></form>
+        <form id="gJoin"><label for="gCode">Ou code d’invitation</label><input id="gCode" maxlength="20" autocapitalize="none" placeholder="ex. 3fa9c2d1"><button type="submit">Demander à rejoindre</button></form>
+        <p class="err" id="gErr" role="alert"></p><button type="button" class="linkbtn" id="gOut">Se déconnecter</button>`);
+      wireSide();
+      const need = () => { const n = $('gName').value.trim(); if (!gateSide) { $('gErr').textContent = 'Choisissez votre entreprise.'; return null; } if (!n) { $('gErr').textContent = 'Indiquez votre nom.'; return null; } return n; };
+      $('gNew').onsubmit = async e => { e.preventDefault(); const n = need(); if (!n) return; try { await ESync.create($('gReg').value.trim() || 'Registre', SIDE_DB[gateSide], n); await beginShared(); } catch (x) { $('gErr').textContent = gateErr(x); } };
+      $('gJoin').onsubmit = async e => { e.preventDefault(); const n = need(); if (!n) return; if (!$('gCode').value.trim()) { $('gErr').textContent = 'Saisissez le code.'; return; } try { await ESync.join($('gCode').value, SIDE_DB[gateSide], n); await beginShared(); } catch (x) { $('gErr').textContent = gateErr(x); } };
+      $('gOut').onclick = async () => { await ESync.signOut(); gateTab = 'in'; gate('signedout'); };
+    } else if (state === 'pending') {
+      showGate(`<p class="msg">Demande envoyée. Un administrateur du registre doit l’accepter ; cet écran se mettra à jour tout seul.</p><div class="chips"><button type="button" id="gRef">Actualiser</button><button type="button" id="gOut">Se déconnecter</button></div>`);
+      $('gRef').onclick = () => beginShared(); $('gOut').onclick = async () => { await ESync.signOut(); gateTab = 'in'; gate('signedout'); };
+      clearTimeout(gate.t); gate.t = setTimeout(() => { if (!$('gate').hidden && $('gRef')) beginShared(); }, 8000);
+    }
+  };
+  const beginShared = async () => {
+    let st; try { st = await ESync.boot(); } catch (e) { showGate(`<p class="err">${esc(gateErr(e))}</p><button type="button" id="gRetry" class="primary">Réessayer</button>`); $('gRetry').onclick = () => beginShared(); return; }
+    if (st !== 'ready') return gate(st);
+    // First connection from this browser: what to do with the registry that already lives here?
+    const first = !localStorage.getItem('esengo-snap-v1'), n = data.dos.length + data.pro.length + data.sav.length;
+    let up = false;
+    if (first && n) { up = confirm('Ce navigateur contient déjà ' + data.dos.length + ' dossier(s), ' + data.pro.length + ' prospect(s) et ' + data.sav.length + ' intervention(s) SAV.\n\nOK : les ajouter au registre partagé.\nAnnuler : ne pas les envoyer (une copie reste dans ce navigateur).'); try { localStorage.setItem('esengo-backup-' + Date.now(), JSON.stringify(data)); } catch (e) { /* storage full */ } }
+    try { await ESync.start(data, { uploadLocal: up }); } catch (e) { showGate(`<p class="err">${esc(gateErr(e))}</p><button type="button" id="gRetry" class="primary">Réessayer</button>`); $('gRetry').onclick = () => beginShared(); return; }
+    data.side = SIDE_APP[ESync.member.side] || data.side; try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* storage full */ }
+    hideGate(); render(); if (!data.welcomed) welcome();
+  };
+  const sharedBlock = () => {
+    const me = ESync.member, mem = ESync.members, pend = mem.filter(m => !m.approved), adm = ESync.isAdmin();
+    return `<h2>Registre partagé</h2><p class="msg"><b>${esc(ESync.registre.name)}</b> · vous : ${esc(me.name)}${data.side ? ' (' + esc(SIDES[data.side]) + ')' : ''}${adm ? ' · administrateur' : ''}. Chaque modification est vue en direct par tous.</p>
+      ${adm ? `<p class="msg">Code d’invitation : <span class="code">${esc(ESync.registre.code)}</span> <button type="button" id="shCopy">Copier</button></p>` : ''}
+      <ul class="team">${mem.filter(m => m.approved).map(m => `<li><span>${esc(m.name)}<small>${esc(SIDES[SIDE_APP[m.side]] || '—')}${m.role === 'admin' ? ' · administrateur' : ''}</small></span>${adm && m.user_id !== me.user_id ? `<button type="button" data-shdel="${esc(m.user_id)}">Retirer</button>` : ''}</li>`).join('')}</ul>
+      ${adm && pend.length ? `<h2>Demandes</h2><ul class="team">${pend.map(m => `<li><span>${esc(m.name)}<small>${esc(SIDES[SIDE_APP[m.side]] || '—')}</small></span><span><button type="button" class="primary" data-shok="${esc(m.user_id)}">Accepter</button> <button type="button" data-shdel="${esc(m.user_id)}">Refuser</button></span></li>`).join('')}</ul>` : ''}
+      <div class="chips"><button type="button" id="shOut">Se déconnecter</button></div>`;
+  };
+  const wireShared = () => {
+    if (!ESync.active) return;
+    const b = $('sheetBody'), redo = () => { openSettings(); };
+    if ($('shCopy')) $('shCopy').onclick = () => copy(ESync.registre.code);
+    b.querySelectorAll('[data-shok]').forEach(x => x.onclick = async () => { try { await ESync.decide(x.dataset.shok, true); log('Membre accepté', '', ''); save(); NZ.toast('✅ Membre accepté'); redo(); } catch (e) { NZ.toast('⚠ ' + gateErr(e)); } });
+    b.querySelectorAll('[data-shdel]').forEach(x => x.onclick = async () => { if (!confirm('Retirer cette personne du registre ?')) return; try { await ESync.decide(x.dataset.shdel, false); NZ.toast('Membre retiré'); redo(); } catch (e) { NZ.toast('⚠ ' + gateErr(e)); } });
+    $('shOut').onclick = async () => { if (!confirm('Se déconnecter ? Le registre restera dans ce navigateur jusqu’à la prochaine connexion.')) return; closePanels(); await ESync.signOut(); gateTab = 'in'; render(); gate('signedout'); };
+  };
+  const syncPill = () => { const p = $('syncPill'); if (!ESync.mode || !ESync.active) { p.hidden = true; return; } p.hidden = false; const st = ESync.status; p.className = 'pill sync ' + (st === 'live' ? 'live' : st === 'sync' ? 'sync' : 'off'); p.textContent = st === 'live' ? 'En direct' : st === 'sync' ? 'Synchronisation…' : 'Hors connexion'; };
+  if (ESync.mode) {
+    ESync.on((t, p) => {
+      if (t === 'status') syncPill();
+      else if (t === 'remote') { render(); if (p.kind !== 'jou' && p.by) NZ.toast('🔄 ' + p.by + (p.deleted ? ' a retiré ' : ' a modifié ') + (p.kind === 'P' ? 'les règles' : p.kind === 'rel' ? 'un relevé' : '« ' + (p.label || 'un élément') + ' »')); }
+      else if (t === 'loaded') { syncPill(); render(); }
+      else if (t === 'members' && $('sheet') && !$('sheet').hidden && $('sheetTitle').textContent === 'Réglages') openSettings();
+    });
+  }
 
   // ---------- Secret code (same mechanism as NZIMBU) ----------
   const PINKEY = 'esengo-pin-v1', FAILKEY = 'esengo-pin-fail-v1';
@@ -817,7 +919,7 @@
   };
   if (root.classList.contains('locked')) lockScreen();
   render();
-  if (!data.welcomed && !root.classList.contains('locked')) welcome();
+  if (ESync.mode) beginShared(); else if (!data.welcomed && !root.classList.contains('locked')) welcome();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>
