@@ -45,6 +45,7 @@
         <div class="bar" style="margin-top:12px">${t.phone ? `<a class="btn sm sec" href="tel:${esc(t.phone.replace(/[^+\d]/g, ''))}" style="text-decoration:none">📞 Appeler</a>` : ''}${w ? `<a class="btn sm sec" href="${w}" target="_blank" rel="noopener" style="text-decoration:none">💬 WhatsApp</a>` : ''}<button class="btn sm sec" data-act="edittech" data-id="${t.id}">Modifier</button><button class="btn sm del" data-act="deltech" data-id="${t.id}">Supprimer</button></div></div>
         <div class="grid"><div class="stat"><small>Interventions</small><b>${l.length}</b></div><div class="stat"><small>Valeur des installations</small><b>${App.fmt(rev)}</b></div><div class="stat"><small>Commission à payer</small><b>${App.fmt(due)}</b></div><div class="stat"><small>Commission payée</small><b>${App.fmt(paid)}</b></div></div>
         ${due > 0 ? `<div class="bar"><button class="btn" data-act="paytech" data-id="${t.id}">💵 Payer la commission (${App.fmt(due)})</button></div>` : ''}
+        ${App.missionsBlock ? App.missionsBlock(t) : ''}
         <h2 class="sec">Interventions</h2>${l.length ? `<div class="list">${l.map(x => `<button class="item" data-act="go" data-v="client" data-id="${x.clientId}" data-p='${JSON.stringify({ id: x.clientId, tab: 'inst' })}'><span class="avatar">🔧</span><div class="grow"><b>${esc(App.cname(App.client(x.clientId)))}</b><small>${App.fdate(x.date)} · ${esc(x.kind)} · ${App.fmt(x.price || 0)}</small></div><div class="end"><b>${App.fmt(comm(t, x))}</b><span class="mut">${x.techPaid ? '✓ payée le ' + App.fdate(x.techPaid) : 'à payer'}</span></div></button>`).join('')}</div>` : '<div class="empty">Aucune intervention. Choisissez ce technicien dans « Nouvelle installation » ou dans une facture d\'installation.</div>'}`
     };
   };
@@ -52,9 +53,10 @@
   App.actions.paytech = d => {
     const t = App.tech(d.id); if (!t) return;
     const todo = jobs(t).filter(x => !x.techPaid), sum = todo.reduce((a, x) => a + comm(t, x), 0);
+    if (App.closedGuard && App.closedGuard(App.today())) return;
     if (!(sum > 0) || !App.confirm(`Payer ${App.fmt(sum)} de commission à ${t.name} (${todo.length} intervention(s)) ? Une dépense sera enregistrée.`)) return;
     todo.forEach(x => { x.techComm = comm(t, x); x.techPaid = App.today(); });
-    App.db.expenses.push({ id: App.uid(), label: 'Commission ' + t.name, cat: 'Commission technicien', amount: sum, currency: 'USD', date: App.today() });
+    App.db.expenses.push({ id: App.uid(), label: 'Commission ' + t.name, cat: 'Commission technicien', techId: t.id, amount: sum, currency: 'USD', date: App.today() });
     App.save(); App.toast('Commission payée et dépense enregistrée'); App.refresh();
   };
   // single window of the "Technicien" profile: own interventions + record a new installation

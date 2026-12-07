@@ -35,7 +35,7 @@
     });
     requestAnimationFrame(() => wrap.classList.add('on'));
     opts.onMount && opts.onMount(sheet);
-    const first = wrap.querySelector('input,select,textarea'); if (first && !opts.noFocus) setTimeout(() => first.focus(), 60);
+    const first = wrap.querySelector('input,select,textarea'); if (first && !opts.noFocus) setTimeout(() => { const a = document.activeElement; if (!(a && wrap.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName))) first.focus(); }, 60); // never pull the cursor back once the user has already moved to another field
     return sheet;
   };
   ui.confirm = (msg, ok, danger) => new Promise(res => {
@@ -61,6 +61,15 @@
     const st = e.target.closest('.stepper button'), dd = e.target.closest('.datef [data-dd]');
     if (st) { const box = st.parentNode, inp = box.querySelector('input'), step = +box.dataset.step, min = +box.dataset.min; const v = Math.max(min, Math.round(((parseFloat(String(inp.value).replace(',', '.')) || 0) + step * +st.dataset.d) * 1000) / 1000); inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); }
     if (dd) { dd.closest('.datef').querySelector('input').value = App.addDays(App.today(), +dd.dataset.dd); }
+  });
+
+  // Empty-state card with one clear action. cta = {label, to}: `to` is a selector of a button already on the screen
+  // (e.g. '#np'), or 'quick:<screen>' to run the matching quick-create entry (the "+" menu).
+  ui.empty = (icon, title, text, cta) => '<div class="empty"><div class="big">' + esc(icon) + '</div><h2>' + esc(title) + '</h2>' + (text ? '<p class="muted">' + esc(text) + '</p>' : '') + (cta ? '<button type="button" class="btn primary" data-cta="' + esc(cta.to) + '">' + esc(cta.label) + '</button>' : '') + '</div>';
+  document.addEventListener('click', e => {
+    const c = e.target.closest('[data-cta]'); if (!c) return; const to = c.dataset.cta;
+    if (to.startsWith('quick:')) { const q = App.quick.find(x => x.to === to.slice(6)); if (q) q.run ? q.run() : App.go(q.to, { add: 1 }); return; }
+    const b = App.$('#view ' + to); if (b && b !== c) b.click();
   });
 
   // Reads an image file, shrinks it and returns a PNG/JPEG data URL (logo, stamp).

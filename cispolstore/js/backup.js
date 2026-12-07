@@ -20,7 +20,7 @@
 
   // ---------- read and check a backup ----------
   const parse = text => { const o = JSON.parse(text); return o.v === 2 ? o : (Array.isArray(o.products) || Array.isArray(o.clients)) ? App.migrate(o) : null; };
-  const LINES = [['clients', 'Clients'], ['invoices', 'Factures'], ['payments', 'Paiements'], ['expenses', 'Dépenses'], ['products', 'Produits'], ['moves', 'Mouvements de stock'], ['purchases', 'Achats'], ['deposits', 'Fonds en attente'], ['quotes', 'Devis'], ['proformas', 'Pro forma'], ['contracts', 'Contrats'], ['cmodels', 'Modèles de contrat'], ['penalties', 'Pénalités'], ['installs', 'Installations']];
+  const LINES = [['clients', 'Clients'], ['invoices', 'Factures'], ['payments', 'Paiements'], ['expenses', 'Dépenses'], ['products', 'Produits'], ['moves', 'Mouvements de stock'], ['purchases', 'Achats'], ['deposits', 'Fonds en attente'], ['quotes', 'Devis'], ['proformas', 'Pro forma'], ['contracts', 'Contrats'], ['letters', 'Lettres'], ['cmodels', 'Modèles de contrat'], ['penalties', 'Pénalités'], ['installs', 'Installations']];
   const n = (d, k) => (d && Array.isArray(d[k]) ? d[k].length : 0);
   const billed = d => (d.invoices || []).filter(i => !i.pending).reduce((a, i) => { try { return a + App.usd(App.invAgreed(i), i.currency, i); } catch (e) { return a; } }, 0);
   const newest = (d, k) => (d[k] || []).reduce((m, x) => x && x.date > m ? x.date : m, '');
@@ -41,7 +41,7 @@
   App.actions.bk_test = () => {
     if (!App.guard('restore')) return App.toast("Action réservée à l'administrateur");
     const i = document.createElement('input'); i.type = 'file'; i.accept = '.json,application/json';
-    i.onchange = () => { const f = i.files[0]; if (!f) return; f.text().then(t => { const a = App.analyzeBackup(t); pending = t; show(a, f.name); }).catch(() => App.toast('Impossible de lire ce fichier')); };
+    i.onchange = () => { const f = i.files[0]; if (!f) return; f.text().then(async t => { if (App.bkOpen) { t = await App.bkOpen(t); if (t === null) return; } const a = App.analyzeBackup(t); pending = t; show(a, f.name); }).catch(() => App.toast('Impossible de lire ce fichier')); };
     i.click();
   };
   const show = (a, name) => {
@@ -60,7 +60,7 @@
 
   // ---------- settings rows ----------
   App.backupRows = () => { const row = (t, s, b) => `<div class="item"><div class="grow"><b>${t}</b><small style="white-space:normal">${s}</small></div>${b || ''}</div>`;
-    return row('Tester une sauvegarde', 'Choisissez un fichier .json : l\'application le lit et le compare à vos données, sans rien remplacer.', '<button class="btn sm sec" data-act="bk_test">Tester…</button>')
+    return (App.bkEncRow ? App.bkEncRow() : '') + row('Tester une sauvegarde', 'Choisissez un fichier .json : l\'application le lit et le compare à vos données, sans rien remplacer.', '<button class="btn sm sec" data-act="bk_test">Tester…</button>')
       + row('Rappel de sauvegarde', 'Un bandeau vous le rappelle sur les écrans principaux.', `<select id="s_bkdays" style="width:auto">${App.opts(DAYS, thr())}</select>`); };
   document.addEventListener('change', e => { if (e.target.id !== 's_bkdays') return; App.db.settings.backupDays = +e.target.value; delete App.db.settings.bkSnooze; App.save(); App.toast(+e.target.value ? 'Rappel : ' + DAYS.find(x => x[0] === +e.target.value)[1].toLowerCase() : 'Rappel désactivé'); });
 })();
