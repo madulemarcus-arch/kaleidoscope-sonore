@@ -15,9 +15,9 @@
 
   // Palettes: on a dark page the light is additive; on a light page darker golds are painted normally
   const PAL = {
-    dark: { a: '245,197,66', b: '255,154,61', hi: '255,236,170', ink: '255,236,170', core: '255,255,255', add: true, glow: ['245,197,66', '255,154,61'] },
-    light: { a: '214,152,28', b: '232,115,12', hi: '190,120,10', ink: '168,104,8', core: '140,80,5', add: false, glow: ['245,197,66', '232,115,12'] },
-    hero: { a: '255,255,255', b: '255,244,200', hi: '255,255,255', ink: '255,255,255', core: '255,255,255', add: true, glow: ['255,255,255', '255,244,200'] }
+    dark: { a: '0,209,248', b: '255,165,2', hi: '170,235,255', ink: '170,235,255', core: '255,255,255', add: true, glow: ['0,209,248', '25,175,163'] },
+    light: { a: '7,89,162', b: '25,175,163', hi: '0,120,200', ink: '7,89,162', core: '4,52,124', add: false, glow: ['0,209,248', '255,165,2'] },
+    hero: { a: '255,255,255', b: '190,240,255', hi: '255,255,255', ink: '255,255,255', core: '255,255,255', add: true, glow: ['255,255,255', '120,220,255'] }
   };
   const palette = l => l.hero ? PAL.hero : darkQ.matches ? PAL.dark : PAL.light;
   const col = l => { const p = palette(l), r = Math.random(); return r < .55 ? p.a : r < .88 ? p.b : p.hi; };
@@ -64,9 +64,9 @@
   const drawCoin = (g, c, now, alpha) => {
     const sx = Math.max(.16, Math.abs(Math.cos(c.sp0 + now / 1000 * c.spin)));
     g.save(); g.globalAlpha = alpha; g.translate(c.x, c.y);
-    const gr = g.createLinearGradient(-c.r, -c.r, c.r, c.r); gr.addColorStop(0, '#fff1b8'); gr.addColorStop(.5, '#f2b632'); gr.addColorStop(1, '#c78310');
-    g.fillStyle = gr; g.strokeStyle = '#a8680a'; g.lineWidth = 1.2; g.beginPath(); g.ellipse(0, 0, c.r * sx, c.r, 0, 0, 6.283); g.fill(); g.stroke();
-    if (sx > .5) { g.strokeStyle = 'rgba(255,245,200,.85)'; g.lineWidth = 1; g.beginPath(); g.ellipse(0, 0, c.r * sx * .68, c.r * .68, 0, 0, 6.283); g.stroke(); }
+    const gr = g.createLinearGradient(-c.r, -c.r, c.r, c.r); gr.addColorStop(0, '#ffffff'); gr.addColorStop(.5, '#7cc4f5'); gr.addColorStop(1, '#0759a2');
+    g.fillStyle = gr; g.strokeStyle = '#04347c'; g.lineWidth = 1.2; g.beginPath(); g.ellipse(0, 0, c.r * sx, c.r, 0, 0, 6.283); g.fill(); g.stroke();
+    if (sx > .5) { g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 1; g.beginPath(); g.ellipse(0, 0, c.r * sx * .68, c.r * .68, 0, 0, 6.283); g.stroke(); }
     g.restore();
   };
 
@@ -131,7 +131,7 @@
   // Inside the golden NZIMBU banner, cut-out banknotes (no photo background) pass in a random direction each time:
   // left to right, right to left, falling, rising, or flying out from the centre (never the same direction twice in a row).
   // r = width / height of each cut-out (transparent WebP, see photos/)
-  const NOTES = [{ src: 'photos/billet-1.webp', r: 1.305 }, { src: 'photos/billet-2.webp', r: 1.783 }, { src: 'photos/billet-3.webp', r: 1.296 }, { src: 'photos/billet-4.webp', r: 1.551 }];
+  const NOTES = []; // no banknotes in ESENGO: the band stays empty
   const DIRS = ['ltr', 'rtl', 'ttb', 'btt', 'center'];
   const band = { el: null, bg: null, anims: [], timer: 0, seq: 0, pool: [], last: '', running: false, sig: '', static: false };
   const bandEl = () => {
@@ -190,7 +190,7 @@
     for (let i = 0; i < 3; i++) { const c = card(ch, 1); c.style.opacity = .9; c.style.transform = `translate(${(i + .5) * w / 3 - c._w / 2}px,${hh * .5 - c._h / 2}px) rotate(${(i - 1) * 5}deg)`; }
   };
   const bandSync = () => {
-    if (mode() === 'off') return bandRemove();
+    if (mode() === 'off' || !NOTES.length) return bandRemove();
     const el = bandEl(); if (!el) return;
     if (reduceQ.matches) return bandStatic();
     if (canRun()) { if (band.running && band.sig !== sig()) bandPause(); if (!band.running) { band.running = true; band.sig = sig(); band.static = false; pass(); } }
@@ -255,7 +255,7 @@
     const dpr = Math.min(2, window.devicePixelRatio || 1), W = window.innerWidth, H = window.innerHeight;
     cv.width = W * dpr; cv.height = H * dpr; document.body.appendChild(cv);
     const g = cv.getContext('2d'); g.scale(dpr, dpr);
-    const COL = ['#f6c453', '#e8730c', '#fff1b8', '#d9961c', '#ffffff'];
+    const COL = ['#00d1f8', '#80d50a', '#ffa502', '#ff4c0a', '#e64c88', '#6e0fcd', '#ffffff'];
     const ps = Array.from({ length: 90 }, (_, i) => ({ coin: i % 3 === 0, x: W / 2 + (Math.random() - .5) * W * .5, y: -10 - Math.random() * 60, vx: (Math.random() - .5) * 9, vy: 2 + Math.random() * 5, s: 5 + Math.random() * 6, r: Math.random() * 6, vr: (Math.random() - .5) * .4, c: pick(COL), sp0: Math.random() * 6 }));
     const t0 = performance.now();
     const step = now => {

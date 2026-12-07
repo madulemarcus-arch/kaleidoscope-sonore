@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path'), { check } = require('./helper');
 const R = path.resolve(__dirname, '..', '..', 'esengo'), rd = f => fs.readFileSync(path.join(R, f), 'utf8');
 const html = rd('index.html'), sw = rd('sw.js'), fx = rd('fx.js'), man = JSON.parse(rd('manifest.webmanifest'));
-const files = [...sw.matchAll(/'([^']+\.(?:html|js|webmanifest|png))'/g)].map(m => m[1]).concat(Array.from({ length: 4 }, (_, i) => `photos/billet-${i + 1}.webp`));
+const files = [...sw.matchAll(/'([^']+\.(?:html|js|webmanifest|png))'/g)].map(m => m[1]);
 check('sw.js : tous les fichiers listés existent', files.length >= 7 && files.every(f => fs.existsSync(path.join(R, f))), files.filter(f => !fs.existsSync(path.join(R, f))).join(', '));
 check('sw.js : cache « esengo-… » et nettoyage limité à ses propres caches', /CACHE = 'esengo-v\d+'/.test(sw) && sw.includes("k.startsWith('esengo-')"));
 check('manifeste : nom, démarrage relatif, icônes existantes', man.short_name === 'ESENGO' && man.start_url === './' && man.icons.every(i => fs.existsSync(path.join(R, i.src))));
