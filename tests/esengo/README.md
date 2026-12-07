@@ -9,3 +9,4 @@ cd tests && npm install && npx playwright install chromium && node esengo/run.js
 - `calc` : arithmétique du contrat (part, minimum, délai en heures ouvrables, dimanche, suspensions, pénalités et plafond, paiement, garantie, remboursements, refus), horloge figée au 7 décembre 2026.
 - `flow` : prospects et commission, cycle d'un dossier, cartes, recherche et filtres, SAV, relevé et CSV, réglages et journal, annulation, rechargement, export / import.
 - `lock` : code secret (activation, verrouillage, mauvais code, changement, retrait, temps d'attente).
+- `pdf` : export PDF du relevé (structure et table `xref`, accents, montants, signatures, pagination sur 71 dossiers, relecture par `pdftotext` si disponible).
