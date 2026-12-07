@@ -127,3 +127,4 @@ Rules:
 
 - Application autonome dans le style NZIMBU (CSS, `fx.js`, code secret, PWA copiés de `nzimbu/`), tout dans `index.html` ; données dans `localStorage` (`esengo-v1`), export JSON / CSV, rien de partagé en ligne. `calc()` reprend à l'identique les règles du registre partagé (Annexe 2 et 4) : ne pas les changer sans accord des deux parties ; les réglages (`data.P`) sont modifiables et journalisés.
 - Clés de stockage propres (`esengo-*`, y compris `esengo-fx-v1` dans `fx.js`) car NZIMBU tourne sur la même origine GitHub Pages. `CACHE` dans `esengo/sw.js` : à incrémenter à chaque version ; publié sous `/esengo/` par `.github/workflows/pages.yml`.
+- Tests : `cd tests && node esengo/run.js` (voir `tests/esengo/README.md`), workflow `.github/workflows/tests-esengo.yml`. Toute règle de `calc()` modifiée doit l'être aussi dans `tests/esengo/calc.test.js`.
