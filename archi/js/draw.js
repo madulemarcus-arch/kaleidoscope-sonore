@@ -87,6 +87,7 @@
       (pv.stair || []).forEach(pl => { poly(ctx, pl, v); ctx.stroke(); });
       if (pv.open) { ctx.setLineDash([]); poly(ctx, pv.open, v); ctx.globalAlpha = 0.4; ctx.fill(); ctx.globalAlpha = 1; ctx.stroke(); }
       ctx.setLineDash([]); ctx.globalAlpha = 1;
+      (pv.marks || []).forEach(m => { const q = A.toScreen(m, v); ctx.strokeStyle = '#ff5a5a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(q[0] - 6, q[1] - 6); ctx.lineTo(q[0] + 6, q[1] + 6); ctx.moveTo(q[0] + 6, q[1] - 6); ctx.lineTo(q[0] - 6, q[1] + 6); ctx.stroke(); });
       if (pv.label) { const q = A.toScreen(pv.label.p, v); ctx.font = '13px Inter, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; const tw = ctx.measureText(pv.label.text).width;
         ctx.fillStyle = 'rgba(14,20,32,.85)'; ctx.fillRect(q[0] + 10, q[1] - 30, tw + 10, 20); ctx.fillStyle = th.pv; ctx.fillText(pv.label.text, q[0] + 15, q[1] - 14); } }
     if (A.box) { const a = A.toScreen(A.box.a, v), b = A.toScreen(A.box.b, v), cross = A.box.b[0] < A.box.a[0], c = cross ? '#4ade80' : '#5aa9ff';

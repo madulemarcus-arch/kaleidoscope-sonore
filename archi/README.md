@@ -25,6 +25,7 @@ Ouvrir `archi/index.html` dans un navigateur récent, ou `python3 -m http.server
 | H | Tout voir (en 3D : vue isométrique) |
 | 1 / 5 / 6 / 2 / 3 / 4 | Passer à l'onglet Axes / Éléments / Escalier / au dessin 2D / à la vue 3D / aux plans de ferraillage (en 3D : H = isométrique, T = dessus ; Échap = retour au 2D) |
 | Glisser dans le vide (outil V) | Sélection par fenêtre, comme dans AutoCAD : de **gauche à droite** (rectangle bleu) = seuls les éléments entièrement dedans ; de **droite à gauche** (rectangle vert en pointillés) = tout élément touché. Maj ajoute à la sélection, Échap annule. Au doigt, glisser déplace la vue |
+| W | Outil **Couper** : un mur, une poutre, une ligne, un voile ou un garde-corps est coupé à chaque intersection avec les autres éléments (croisements, jonctions en T, poteaux) ; sans intersection, coupé à l'endroit du clic ; si plusieurs éléments sont sélectionnés, tous sont coupés. Le morceau cliqué est sélectionné : Suppr l'efface, le reste est gardé. Les portes suivent leur morceau de mur |
 | Suppr, Ctrl+Z, Ctrl+Y, Ctrl+A, Ctrl+S | Supprimer, annuler, rétablir, tout sélectionner, enregistrer |
 
 Molette = zoom ; clic droit, clic milieu ou Espace + glisser = déplacer la vue ; deux doigts = zoom et déplacement sur tablette.
@@ -109,6 +110,7 @@ Escalier paramétrique en **béton armé, métal ou bois** (`js/stairs.js`). Typ
 
 Avant de dessiner, on définit le repère du bâtiment, comme dans un logiciel de calcul. Les données sont dans `doc.grid` (conservées dans le JSON) ; le module est `js/axes.js`.
 
+- **Décalages (comme dans Robot)** : sous « Décalages », tapez des décalages successifs, chacun compté depuis l'axe précédent : `4` = un axe 4 m plus loin, `3x4` = trois axes espacés de 4 m, `3x4 ; 2,5 ; 2x3,5` = plusieurs groupes (virgule ou point décimal). Le premier axe est à 0 ; « Ajouter à la suite » prolonge la grille, « Remplacer » repart de zéro. Même principe pour les anneaux (`3x2,5`) et les angles (`8x45`) en cylindrique.
 - **Système cartésien** : axes X numérotés (1, 2, 3…) et axes Y lettrés (A, B, C…). On saisit l'entraxe de chaque axe (modifier un entraxe décale les axes suivants ; la première ligne règle la position de l'origine) ou on génère une grille régulière (nombre d'axes et entraxe). Les noms sont modifiables.
 - **Système cylindrique** : centre, anneaux (rayons R1, R2…) et axes radiaux (angle polaire θ en degrés, 0° vers l'est, sens trigonométrique), avec génération rapide. Le système sphérique n'est pas proposé : il n'a pas de sens pour un plan de bâtiment.
 - **Niveaux (Z)** : nombre d'étages (RDC seul à R+9, c'est le paramètre « Niveaux » de la structure), hauteur d'étage (nouvelle hauteur par défaut des murs ; les murs qui avaient l'ancienne hauteur par défaut sont mis à jour, ceux dont la hauteur a été personnalisée sont conservés) et **profondeur d'ancrage D** de la fondation sous le terrain naturel (0,3 à 6 m). Une coupe schématique montre les niveaux (RDC +0,00, R+1…, toiture), la hauteur totale et la cote D.
