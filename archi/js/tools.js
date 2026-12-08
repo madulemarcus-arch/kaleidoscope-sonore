@@ -69,7 +69,7 @@
   };
   A.hint = () => {
     const n = A.pts.length, t = A.tool;
-    if (t === 'select') return A.sel.length ? 'Glissez pour déplacer · poignées carrées pour étirer · Suppr pour effacer' : 'Touchez un élément · glissez dans le vide pour déplacer la vue';
+    if (t === 'select') return A.sel.length ? 'Glissez pour déplacer · poignées carrées pour étirer · Suppr pour effacer' : 'Touchez un élément · glissez dans le vide : de gauche à droite = fenêtre (objets entiers), de droite à gauche = capture (objets touchés) · molette ou bouton du milieu pour la vue';
     if (chain()) return n ? 'Cliquez le point suivant · tapez une longueur puis Entrée · clic droit / Échap pour finir' : 'Cliquez le point de départ';
     if (t === 'rect') return n ? 'Cliquez le coin opposé · ou tapez 4x3 puis Entrée' : 'Cliquez un coin de la pièce';
     if (isOpenTool(t)) return 'Cliquez sur un mur pour poser (type actif dans les réglages à droite) · X : inverser le côté';
@@ -112,7 +112,7 @@
   let drag = null;
   // Other walls/lines whose end touches point `key` of `it` (they stretch along when it moves).
   const linked = (it, key) => A.doc.items.filter(o => o !== it && (o.t === 'wall' || o.t === 'line')).flatMap(o => ['a', 'b'].filter(k => A.same(o[k], it[key])).map(k => ({ o, k })));
-  function startSelect(p, raw, shift) {
+  function startSelect(p, raw, shift, touch) {
     const tol = 10 / V.s;
     if (A.sel.length === 1) { const it = A.item(A.sel[0]);
       if (it && it.a && it.b && !A.isOpening(it)) for (const k of ['a', 'b']) { const q = A.toScreen(it[k]); if (Math.hypot(q[0] - p[0], q[1] - p[1]) < 12) {
@@ -123,11 +123,13 @@
       items.forEach(it => { orig[it.id] = JSON.parse(JSON.stringify(it)); });
       const stretch = items.length === 1 && (items[0].t === 'wall' || items[0].t === 'line') ? ['a', 'b'].flatMap(k => linked(items[0], k).map(l => ({ ...l, from: l.o[l.k].slice(), key: k }))) : [];
       drag = { type: 'move', raw0: raw, orig, stretch, moved: false, p0: p }; }
-    else drag = { type: 'pan', ox: V.ox, oy: V.oy, p0: p, moved: false, shift };
+    else if (touch) drag = { type: 'pan', ox: V.ox, oy: V.oy, p0: p, moved: false, shift };
+    else drag = { type: 'box', raw0: raw, p0: p, moved: false, shift };
   }
   function moveSelect(p, raw) {
     if (!drag) return; const dpx = Math.hypot(p[0] - drag.p0[0], p[1] - drag.p0[1]);
     if (drag.type === 'pan') { if (dpx > 3) drag.moved = true; if (drag.moved) { V.ox = drag.ox + p[0] - drag.p0[0]; V.oy = drag.oy + p[1] - drag.p0[1]; A.redraw(); } return; }
+    if (drag.type === 'box') { if (dpx > 4) drag.moved = true; if (drag.moved) { A.box = { a: drag.raw0, b: raw }; A.redraw(); } return; }
     if (!drag.moved && dpx < 4) return; if (!drag.moved) { drag.moved = true; A.snap(); }
     if (drag.type === 'handle') { const other = drag.it[drag.k === 'a' ? 'b' : 'a'], s = A.snapPoint(raw, other, [drag.it.id, ...drag.links.map(l => l.o.id)]); A.snapInfo = s;
       drag.it[drag.k] = s.p.slice(); drag.links.forEach(l => { l.o[l.k] = s.p.slice(); }); A.redraw(); return; }
@@ -142,6 +144,10 @@
   }
   function endSelect(e, p, raw) {
     const d = drag; drag = null; if (!d) return;
+    if (d.type === 'box') { const b = A.box; A.box = null;
+      if (d.moved && b) { const r = { x0: Math.min(b.a[0], b.b[0]), x1: Math.max(b.a[0], b.b[0]), y0: Math.min(b.a[1], b.b[1]), y1: Math.max(b.a[1], b.b[1]) }, ids = A.boxSelect(r, b.b[0] < b.a[0]);
+        A.sel = d.shift ? [...new Set([...A.sel, ...ids])] : ids; A.emit(); }
+      else { if (!d.shift) A.sel = []; A.emit(); } return; }
     if (d.moved && d.type !== 'pan') { A.snapInfo = null; A.save(); A.emit(); return; }
     if (!d.moved && d.type === 'pan') { if (!d.shift) { A.sel = []; } A.emit(); }
     else if (d.type === 'pan') A.redraw();
@@ -162,7 +168,7 @@
       if (A.mode === 'axes' || A.mode === 'elem') { pan = { p0: p, ox: V.ox, oy: V.oy, moved: false, right: false }; return; }
       if (e.button === 1 || e.button === 2 || spaceKey) { pan = { p0: p, ox: V.ox, oy: V.oy, moved: false, right: e.button === 2 }; return; }
       if (e.button !== 0) return; down = { p, touch: e.pointerType === 'touch' };
-      if (A.tool === 'select') startSelect(p, A.toWorld(p[0], p[1]), e.shiftKey); else setCursor(p);
+      if (A.tool === 'select') startSelect(p, A.toWorld(p[0], p[1]), e.shiftKey, e.pointerType === 'touch'); else setCursor(p);
     });
     cv.addEventListener('pointermove', e => {
       if (!ptrs.has(e.pointerId) && e.pointerType === 'touch') return; const p = pos(e); if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, p);
@@ -207,7 +213,7 @@
     if (e.key === '6') { A.setMode('stairs'); return; }
     if (e.key === '3') { A.setMode('3d'); return; }
     if (e.key === '4') { A.setMode('fer'); return; }
-    if (e.key === 'Escape') { if (A.typed) { A.typed = ''; A.updatePreview(); A.redraw(); A.status && A.status(); } else if (A.pts.length) A.finishChain(); else if (A.sel.length) { A.sel = []; A.emit(); } else A.setTool('select'); return; }
+    if (e.key === 'Escape') { if (drag && drag.type === 'box') { drag = null; A.box = null; A.redraw(); return; } if (A.typed) { A.typed = ''; A.updatePreview(); A.redraw(); A.status && A.status(); } else if (A.pts.length) A.finishChain(); else if (A.sel.length) { A.sel = []; A.emit(); } else A.setTool('select'); return; }
     if (e.key === 'Delete' || e.key === 'Backspace') { if (A.sel.length) { A.edit(d => A.removeIds(A.sel)); A.sel = []; A.emit(); } return; }
     const tool = { v: 'select', m: 'wall', l: 'line', r: 'rect', d: 'door', f: 'window', c: 'dim', u: 'furn', p: 'col', b: 'beam', i: 'voile', j: 'rail', k: 'claustra', e: 'stair', a: 'arch', t: 'text' }[k];
     if (tool) { A.setTool(tool); return; }

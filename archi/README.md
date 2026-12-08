@@ -24,6 +24,7 @@ Ouvrir `archi/index.html` dans un navigateur récent, ou `python3 -m http.server
 | O / G / S | Orthogonal / Grille / Accrochage aux points (Maj : orthogonal temporaire) |
 | H | Tout voir (en 3D : vue isométrique) |
 | 1 / 5 / 6 / 2 / 3 / 4 | Passer à l'onglet Axes / Éléments / Escalier / au dessin 2D / à la vue 3D / aux plans de ferraillage (en 3D : H = isométrique, T = dessus ; Échap = retour au 2D) |
+| Glisser dans le vide (outil V) | Sélection par fenêtre, comme dans AutoCAD : de **gauche à droite** (rectangle bleu) = seuls les éléments entièrement dedans ; de **droite à gauche** (rectangle vert en pointillés) = tout élément touché. Maj ajoute à la sélection, Échap annule. Au doigt, glisser déplace la vue |
 | Suppr, Ctrl+Z, Ctrl+Y, Ctrl+A, Ctrl+S | Supprimer, annuler, rétablir, tout sélectionner, enregistrer |
 
 Molette = zoom ; clic droit, clic milieu ou Espace + glisser = déplacer la vue ; deux doigts = zoom et déplacement sur tablette.

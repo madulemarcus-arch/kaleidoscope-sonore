@@ -89,6 +89,8 @@
       ctx.setLineDash([]); ctx.globalAlpha = 1;
       if (pv.label) { const q = A.toScreen(pv.label.p, v); ctx.font = '13px Inter, system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom'; const tw = ctx.measureText(pv.label.text).width;
         ctx.fillStyle = 'rgba(14,20,32,.85)'; ctx.fillRect(q[0] + 10, q[1] - 30, tw + 10, 20); ctx.fillStyle = th.pv; ctx.fillText(pv.label.text, q[0] + 15, q[1] - 14); } }
+    if (A.box) { const a = A.toScreen(A.box.a, v), b = A.toScreen(A.box.b, v), cross = A.box.b[0] < A.box.a[0], c = cross ? '#4ade80' : '#5aa9ff';
+      ctx.save(); ctx.strokeStyle = c; ctx.fillStyle = c; ctx.lineWidth = 1.2; ctx.setLineDash(cross ? [6, 4] : []); ctx.globalAlpha = 0.14; ctx.fillRect(a[0], a[1], b[0] - a[0], b[1] - a[1]); ctx.globalAlpha = 1; ctx.strokeRect(a[0], a[1], b[0] - a[0], b[1] - a[1]); ctx.restore(); }
     if (opts.snap) { const q = A.toScreen(opts.snap.p, v); ctx.strokeStyle = opts.snap.kind === 'end' ? '#7cffb0' : opts.snap.kind === 'mid' ? '#7cc4ff' : opts.snap.kind === 'axe' || opts.snap.kind === 'axeL' ? '#5aa9ff' : '#ffd27a'; ctx.lineWidth = 1.5;
       if (opts.snap.kind === 'axe') { ctx.beginPath(); ctx.arc(q[0], q[1], 7, 0, 2 * Math.PI); ctx.stroke(); ctx.beginPath(); ctx.moveTo(q[0] - 10, q[1]); ctx.lineTo(q[0] + 10, q[1]); ctx.moveTo(q[0], q[1] - 10); ctx.lineTo(q[0], q[1] + 10); ctx.stroke(); }
       else if (opts.snap.kind === 'end' || opts.snap.kind === 'mid') ctx.strokeRect(q[0] - 6, q[1] - 6, 12, 12); else { ctx.beginPath(); ctx.moveTo(q[0] - 6, q[1]); ctx.lineTo(q[0] + 6, q[1]); ctx.moveTo(q[0], q[1] - 6); ctx.lineTo(q[0], q[1] + 6); ctx.stroke(); } }

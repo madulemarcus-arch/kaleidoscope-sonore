@@ -1,7 +1,7 @@
 // Core: document model, geometry helpers, hit testing, undo/redo, autosave.
 // All coordinates are in metres, x to the right, y UP (screen conversion happens in draw.js).
 (function () {
-  const A = window.App = { BUILD: 'archi-v17', KEY: 'archi.doc.v1', sel: [], doc: null, listeners: [] };
+  const A = window.App = { BUILD: 'archi-v18', KEY: 'archi.doc.v1', sel: [], doc: null, listeners: [] };
   const L = (id, name, color) => ({ id, name, color, on: true, lock: false });
   A.uid = () => Math.random().toString(36).slice(2, 9);
   A.newDoc = () => A.ensureDoc({ v: 1, name: 'Sans titre', active: 'mur', defaults: { th: 0.2, h: 2.8 },
@@ -120,5 +120,29 @@
     return x1 < x0 ? null : { x0, y0, x1, y1 };
   };
   A.fmt = (v, n = 2) => (Math.round(v * 10 ** n) / 10 ** n).toFixed(n).replace('.', ',');
-  A.removeIds = ids => { const s = new Set(ids); A.doc.items = A.doc.items.filter(i => !s.has(i.id) && !(A.isOpening(i) && s.has(i.wall))); };
+  A.removeIds = ids => { const s = new Set(ids); A.doc.items = A.doc.items.filter(i => !s.has(i.id) && !(A.isOpening(i) && s.has(i.wall)));
+    if (A.doc.struct && A.doc.struct.result) A.doc.struct.result = null; };
+  // Outline of an item in world coordinates: { pts, closed } (used by the box selection).
+  A.outline = it => {
+    if (it.t === 'wall') return { pts: A.wallGeom(it).poly, closed: true };
+    if (A.isOpening(it)) { const r = A.openRect(it); return r ? { pts: r.pts, closed: true } : null; }
+    if (it.t === 'col') return { pts: A.colPoly(it), closed: true };
+    if (it.t === 'furn') return { pts: A.furnPoly(it), closed: true };
+    if (it.t === 'text') { const b = A.textBox(it); return { pts: [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]], closed: true }; }
+    if (it.t === 'dim') { const g = A.dimGeom(it); return { pts: [g.a2, g.b2], closed: false }; }
+    if (it.t === 'stair') { const W = A.stairs.world(it, A.stairs.calcItem(it)); return { pts: W.steps.flatMap(s => s.poly), closed: true, parts: W.steps.map(s => s.poly) }; }
+    if (it.a && it.b) return { pts: it.t === 'voile' ? A.wallGeom({ a: it.a, b: it.b, th: it.th, id: it.id }).poly : [it.a, it.b], closed: it.t === 'voile' };
+    return it.p ? { pts: [it.p], closed: false } : null; };
+  const inR = (p, r) => p[0] >= r.x0 && p[0] <= r.x1 && p[1] >= r.y0 && p[1] <= r.y1;
+  const segR = (a, b, r) => { let t0 = 0, t1 = 1; const d = [b[0] - a[0], b[1] - a[1]];
+    for (const [p, q] of [[-d[0], a[0] - r.x0], [d[0], r.x1 - a[0]], [-d[1], a[1] - r.y0], [d[1], r.y1 - a[1]]]) { if (Math.abs(p) < 1e-12) { if (q < 0) return false; } else { const t = q / p; if (p < 0) { if (t > t1) return false; t0 = Math.max(t0, t); } else { if (t < t0) return false; t1 = Math.min(t1, t); } } } return true; };
+  const inPoly = (p, P) => { let o = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > p[1]) !== (P[j][1] > p[1]) && p[0] < (P[j][0] - P[i][0]) * (p[1] - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) o = !o; return o; };
+  // Items selected by a box: window (all of the item inside) or crossing (it only has to touch the box).
+  A.boxSelect = (r, crossing) => A.doc.items.filter(A.free).filter(it => {
+    const o = A.outline(it); if (!o || !o.pts.length) return false;
+    if (!crossing) return o.pts.every(p => inR(p, r));
+    if (o.pts.some(p => inR(p, r))) return true;
+    for (const P of o.parts || [o.pts]) { for (let i = 0; i < P.length - 1; i++) if (segR(P[i], P[i + 1], r)) return true;
+      if (o.closed && P.length > 2 && (segR(P[P.length - 1], P[0], r) || inPoly([r.x0, r.y0], P))) return true; }
+    return false; }).map(i => i.id);
 })();
