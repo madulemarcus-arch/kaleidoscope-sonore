@@ -1,5 +1,6 @@
 // The three versions: chooser, identity of each one, separate storage.
 const { check, launch, signIn, send } = require('./helper');
+const openGeneral = async p => { await p.click('[data-room=general]'); await p.waitForSelector('#vRoom:not([hidden])'); };
 (async () => {
   let t = await launch(null);
   const p = t.page;
@@ -21,12 +22,12 @@ const { check, launch, signIn, send } = require('./helper');
 
   // Storage is separate per version: a message written in one never shows in another (same browser, same origin).
   t = await launch('kisaala'); const k = t.page;
-  await signIn(k, 'Marc'); await k.click('[data-room=general]'); await send(k, 'secret du parlement');
+  await signIn(k, 'Marc'); await openGeneral(k); await send(k, 'secret du parlement'); await k.waitForSelector('.txt');
   await k.goto(process.env.BASE_URL + '/index.html?v=bosenga');
   check('autre version : on redemande le nom (mémoire séparée)', await k.isVisible('#vName'));
-  await signIn(k, 'Marc'); await k.click('[data-room=general]');
+  await signIn(k, 'Marc'); await openGeneral(k);
   check('autre version : le message de la première n’apparaît pas', (await k.locator('.txt').count()) === 0);
-  await k.goto(process.env.BASE_URL + '/index.html?v=kisaala'); await k.click('[data-room=general]');
+  await k.goto(process.env.BASE_URL + '/index.html?v=kisaala'); await openGeneral(k);
   check('retour à la première : le message est toujours là', (await k.locator('.txt').allInnerTexts()).join() === 'secret du parlement');
   check('plusieurs versions : aucune erreur dans la console', t.errors.length === 0, t.errors.join(' | '));
   await t.browser.close();
