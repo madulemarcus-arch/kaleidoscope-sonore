@@ -1,11 +1,11 @@
 // The three versions of the app. One code base: each version only differs by what is declared here.
-// To change a logo, replace logo-<id>.svg and icon-<id>-180/192/512.png (same names, same sizes).
+// To change a logo, replace logo-<id>.svg (or .png for Kisaala) and icon-<id>-180/192/512.png (same names, same sizes).
 // `modules` lists the screens of the version; app.js ignores ids it does not know yet.
 window.BRANDS = {
   kisaala: {
     id: 'kisaala', name: 'Kisaala Meet', short: 'Kisaala', tagline: 'Le parlement · la parole',
     welcome: 'Bienvenue dans le parlement.', main: '#2f2a6b', accent: '#e0a526', soft: '#eeedf9',
-    logo: 'logo-kisaala.svg', icon: 'icon-kisaala-180.png', manifest: 'manifest-kisaala.webmanifest', modules: ['chat']
+    logo: 'logo-kisaala.png', icon: 'icon-kisaala-180.png', manifest: 'manifest-kisaala.webmanifest', modules: ['chat']
   },
   bosenga: {
     id: 'bosenga', name: 'Bosenga Family Meet', short: 'Bosenga', tagline: 'Entre frères et en famille',

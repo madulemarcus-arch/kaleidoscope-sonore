@@ -1,7 +1,7 @@
-const CACHE = 'berton-v1';
+const CACHE = 'berton-v2';
 const FILES = ['./', 'index.html', 'app.js', 'brands.js',
   'manifest-kisaala.webmanifest', 'manifest-bosenga.webmanifest', 'manifest-construction.webmanifest',
-  'logo-kisaala.svg', 'logo-bosenga.svg', 'logo-construction.svg',
+  'logo-kisaala.png', 'logo-bosenga.svg', 'logo-construction.svg',
   'icon-kisaala-180.png', 'icon-kisaala-192.png', 'icon-kisaala-512.png',
   'icon-bosenga-180.png', 'icon-bosenga-192.png', 'icon-bosenga-512.png',
   'icon-construction-180.png', 'icon-construction-192.png', 'icon-construction-512.png'];
