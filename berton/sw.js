@@ -1,4 +1,4 @@
-const CACHE = 'berton-v6';
+const CACHE = 'berton-v7';
 const FILES = ['./', 'index.html', 'app.js', 'brands.js', 'conf.js', 'config.js', 'vendor/supabase.js', 'vendor/591.supabase.js', 'vendor/livekit-client.umd.js',
   'manifest-kisaala.webmanifest', 'manifest-bosenga.webmanifest', 'manifest-construction.webmanifest',
   'logo-kisaala.png', 'logo-bosenga.png', 'logo-construction.svg',
