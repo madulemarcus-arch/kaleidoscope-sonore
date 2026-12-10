@@ -9,7 +9,7 @@ const openGeneral = async p => { await p.click('[data-room=general]'); await p.w
   check('choisir une version la garde pour la prochaine ouverture', await p.evaluate(() => localStorage.getItem('berton-brand')) === 'bosenga');
   await t.browser.close();
 
-  const want = { kisaala: ['Kisaala Meet', '#2f2a6b', 'manifest-kisaala.webmanifest'], bosenga: ['Bosenga Family Meet', '#0f6b5b', 'manifest-bosenga.webmanifest'], construction: ['Kisaala Construction', '#1f3a5f', 'manifest-construction.webmanifest'] };
+  const want = { kisaala: ['Kisaala Meet', '#2f2a6b', 'manifest-kisaala.webmanifest'], bosenga: ['Bosenga Family Meet', '#1b2f66', 'manifest-bosenga.webmanifest'], construction: ['Kisaala Construction', '#1f3a5f', 'manifest-construction.webmanifest'] };
   for (const [id, [name, color, man]] of Object.entries(want)) {
     t = await launch(id); const q = t.page;
     check(id + ' : titre de l’onglet, couleur du thème, manifeste', await q.title() === name && await q.getAttribute('#tc', 'content') === color && await q.locator('link[rel=manifest]').getAttribute('href') === man);

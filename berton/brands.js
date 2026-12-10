@@ -9,8 +9,8 @@ window.BRANDS = {
   },
   bosenga: {
     id: 'bosenga', name: 'Bosenga Family Meet', short: 'Bosenga', tagline: 'Entre frères et en famille',
-    welcome: 'Bienvenue dans la famille.', main: '#0f6b5b', accent: '#f08a24', soft: '#e7f4f1',
-    logo: 'logo-bosenga.svg', icon: 'icon-bosenga-180.png', manifest: 'manifest-bosenga.webmanifest', modules: ['chat']
+    welcome: 'Bienvenue dans la famille.', main: '#1b2f66', accent: '#f26a1b', soft: '#eef1f9',
+    logo: 'logo-bosenga.png', icon: 'icon-bosenga-180.png', manifest: 'manifest-bosenga.webmanifest', modules: ['chat']
   },
   construction: {
     id: 'construction', name: 'Kisaala Construction', short: 'Construction', tagline: 'Le travail professionnel',
