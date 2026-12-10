@@ -80,18 +80,62 @@
   // ---------- Discussions list ----------
   $('topLogo').src = B.logo; $('topTitle').textContent = B.name;
   const lastMsg = id => (D.msgs[id] || []).slice(-1)[0];
+  const hue = n => { let h = 0; for (const c of n) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+  const avatar = name => { const a = el('div', 'av', name.trim()[0].toUpperCase()); a.style.background = 'hsl(' + hue(name) + ',45%,38%)'; return a; };
   function showRooms() {
     view('vRooms');
     const list = $('rooms'); list.replaceChildren();
-    const rooms = [...D.rooms].sort((a, b) => ((lastMsg(b.id) || b).t) - ((lastMsg(a.id) || a).t));
+    const q = $('roomSearch').value.trim().toLowerCase();
+    const hit = r => !q || r.name.toLowerCase().includes(q) || (D.msgs[r.id] || []).some(m => m.kind === 'text' && m.text.toLowerCase().includes(q));
+    const rooms = D.rooms.filter(hit).sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || ((lastMsg(b.id) || b).t) - ((lastMsg(a.id) || a).t));
+    if (!rooms.length) list.append(el('p', 'empty', q ? 'Aucun résultat.' : 'Aucun groupe pour le moment. Touchez + pour en créer un.'));
     for (const r of rooms) {
-      const m = lastMsg(r.id), b = el('button', 'room'); b.dataset.room = r.id;
-      const mid = el('div', 'mid'); mid.append(el('b', '', r.name), el('div', 'pv', (m && m.from !== D.me.id ? m.name + ' : ' : '') + preview(m)));
-      b.append(el('div', 'av', r.name.trim()[0].toUpperCase()), mid);
+      const m = lastMsg(r.id), b = el('div', 'room'); b.dataset.room = r.id; b.tabIndex = 0;
+      const mid = el('div', 'mid'); mid.append(el('b', '', (r.pin ? '📌 ' : '') + r.name), el('div', 'pv', (m && m.from !== D.me.id ? m.name + ' : ' : '') + preview(m)));
+      b.append(avatar(r.name), mid);
       if (m) b.append(el('time', '', hhmm(m.t)));
+      const more = el('button', 'rmore', '⋮'); more.setAttribute('aria-label', 'Options de ' + r.name);
+      more.addEventListener('click', e => { e.stopPropagation(); roomActions(r); });
+      b.append(more);
       b.addEventListener('click', () => { location.hash = '#/room/' + r.id; });
+      b.addEventListener('keydown', e => { if (e.key === 'Enter') location.hash = '#/room/' + r.id; });
       list.append(b);
     }
+  }
+  $('roomSearch').addEventListener('input', showRooms);
+  const refresh = () => { if (cur) openRoom(cur); else showRooms(); };
+  const act = (label, cls, fn) => { const b = el('button', 'btn ' + cls, label); b.addEventListener('click', fn); return b; };
+  const cancel = () => act('Annuler', 'alt', closeSheet);
+  function roomActions(r) {
+    openSheet(r.name,
+      act(r.pin ? 'Désépingler' : '📌 Épingler en haut', 'alt', () => { r.pin = !r.pin; save(); closeSheet(); refresh(); }),
+      act('✏️ Renommer', 'alt', () => renameRoom(r)),
+      ...(cur === r.id ? [act('🔎 Rechercher dans la discussion', 'alt', () => { closeSheet(); toggleFind(true); })] : []),
+      act('🧹 Vider la discussion', 'alt', () => clearRoom(r)),
+      act('🗑 Supprimer le groupe', 'bad', () => deleteRoom(r)),
+      el('small', '', (D.msgs[r.id] || []).length + ' message(s) dans ce groupe'), cancel());
+  }
+  function renameRoom(r) {
+    const inp = el('input', 'field'); inp.value = r.name; inp.maxLength = 40; inp.setAttribute('aria-label', 'Nom du groupe');
+    const go = () => {
+      const name = inp.value.trim().replace(/\s+/g, ' ');
+      if (!name) return toast('Donnez un nom au groupe.');
+      if (D.rooms.some(x => x.id !== r.id && x.name.toLowerCase() === name.toLowerCase())) return toast('Un groupe porte déjà ce nom.');
+      r.name = name; save(); closeSheet(); refresh();
+    };
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+    openSheet('Renommer le groupe', inp, act('Enregistrer', '', go), cancel()); inp.focus();
+  }
+  function clearRoom(r) {
+    if (!confirm('Vider « ' + r.name + ' » ? Tous ses messages seront supprimés.')) return;
+    (D.msgs[r.id] || []).forEach(m => { if (m.kind !== 'text') mediaDel(m.id); });
+    D.msgs[r.id] = []; save(); closeSheet(); refresh();
+  }
+  function deleteRoom(r) {
+    if (!confirm('Supprimer « ' + r.name + ' » et tous ses messages ?')) return;
+    (D.msgs[r.id] || []).forEach(m => { if (m.kind !== 'text') mediaDel(m.id); });
+    D.rooms = D.rooms.filter(x => x.id !== r.id); delete D.msgs[r.id]; save(); closeSheet();
+    if (cur === r.id) location.hash = ''; else showRooms();
   }
   $('newRoom').addEventListener('click', () => {
     const inp = el('input', 'field'); inp.placeholder = 'Nom du groupe'; inp.maxLength = 40; inp.setAttribute('aria-label', 'Nom du groupe');
@@ -107,15 +151,40 @@
   });
   $('confBtn').hidden = !B.modules.includes('conf');
   $('confBtn').addEventListener('click', () => MODULES.conf.open());
+  // Install: one tap when the browser offers it, short instructions otherwise.
+  let deferred = null;
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; });
+  const install = async () => {
+    if (deferred) { deferred.prompt(); try { await deferred.userChoice; } catch (e) {} deferred = null; return; }
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    openSheet('Installer l’application', el('p', '', ios ? 'Touchez le bouton Partager (le carré avec une flèche), puis « Sur l’écran d’accueil ».' : 'Ouvrez le menu ⋮ du navigateur, puis « Installer l’application » ou « Ajouter à l’écran d’accueil ».'), act('Compris', '', closeSheet));
+  };
+  $('installBar').hidden = !!standalone; $('installBar').addEventListener('click', install);
+  const backup = () => {
+    const data = { app: B.id, date: new Date().toISOString(), me: D.me, rooms: D.rooms, messages: Object.fromEntries(Object.entries(D.msgs).map(([k, v]) => [k, v.map(m => m.kind === 'text' ? m : { ...m, media: { name: m.media.name } })])) };
+    const a = el('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' })); a.download = 'sauvegarde-' + B.id + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  };
+  const wipe = async () => {
+    if (!confirm('Effacer toutes vos discussions et fichiers sur cet appareil ? Cette action est définitive.')) return;
+    try { localStorage.removeItem(KEY); } catch (e) {}
+    await new Promise(ok => { const r = indexedDB.deleteDatabase('berton-' + B.id); r.onsuccess = r.onerror = r.onblocked = ok; });
+    location.hash = ''; location.reload();
+  };
   $('setBtn').addEventListener('click', () => {
     const inp = el('input', 'field'); inp.value = D.me.name; inp.maxLength = 40; inp.setAttribute('aria-label', 'Votre nom');
-    const ok = el('button', 'btn', 'Enregistrer'), info = el('small', '', B.name + ' · mode local, sur cet appareil.');
-    ok.addEventListener('click', () => {
-      const name = inp.value.trim().replace(/\s+/g, ' ');
-      if (name.length < 2) return toast('Écrivez votre nom (2 lettres au moins).');
-      D.me.name = name; save(); closeSheet(); toast('Nom enregistré.');
-    });
-    openSheet('Réglages', el('small', '', 'Votre nom'), inp, ok, info);
+    const nMsg = Object.values(D.msgs).reduce((n, v) => n + v.length, 0);
+    openSheet('Réglages', el('small', '', 'Votre nom'), inp,
+      act('Enregistrer', '', () => {
+        const name = inp.value.trim().replace(/\s+/g, ' ');
+        if (name.length < 2) return toast('Écrivez votre nom (2 lettres au moins).');
+        D.me.name = name; save(); closeSheet(); toast('Nom enregistré.');
+      }),
+      ...(standalone ? [] : [act('📲 Installer l’application', 'alt', () => { closeSheet(); install(); })]),
+      ...(B.modules.includes('conf') ? [act('🎙 Salle de conférence', 'alt', () => { closeSheet(); MODULES.conf.open(); })] : []),
+      act('💾 Sauvegarder mes discussions', 'alt', backup),
+      act('Effacer toutes mes données', 'bad', wipe),
+      el('small', '', B.name + ' · ' + D.rooms.length + ' groupe(s), ' + nMsg + ' message(s), gardés sur cet appareil.'));
   });
 
   // ---------- One discussion ----------
@@ -128,6 +197,7 @@
     const mine = m.from === D.me.id, row = el('div', 'row ' + (mine ? 'mine' : 'theirs')), b = el('div', 'bubble');
     row.dataset.id = m.id;
     if (!mine) b.append(el('div', 'who', m.name));
+    if (m.reply) { const q = el('div', 'quote'); q.append(el('b', '', m.reply.name), el('span', '', m.reply.text)); q.addEventListener('click', e => { e.stopPropagation(); const t = $('msgs').querySelector('[data-id="' + m.reply.id + '"]'); if (t) t.scrollIntoView({ block: 'center' }); else toast('Le message d’origine a été supprimé.'); }); b.append(q); }
     if (m.kind === 'text') b.append(el('div', 'txt', m.text));
     else if (m.kind === 'image') { const i = el('img', 'pic'); i.alt = m.media.name; withUrl(m.id, u => { i.src = u; }); i.addEventListener('click', e => { e.stopPropagation(); $('viewer').firstElementChild.src = i.src; $('viewer').hidden = false; }); b.append(i); }
     else if (m.kind === 'video') { const v = el('video'); v.controls = true; v.preload = 'metadata'; v.playsInline = true; withUrl(m.id, u => { v.src = u; }); v.addEventListener('click', e => e.stopPropagation()); b.append(v); }
@@ -137,15 +207,43 @@
     } else {
       const a = el('a', 'file', '📎 ' + m.media.name + ' (' + size(m.media.size) + ')'); a.download = m.media.name; withUrl(m.id, u => { a.href = u; }); a.addEventListener('click', e => e.stopPropagation()); b.append(a);
     }
-    b.append(el('div', 'meta', hhmm(m.t)));
-    if (mine) { const d = el('button', 'del', 'Supprimer'); d.addEventListener('click', e => { e.stopPropagation(); delMsg(m); }); b.append(d); }
-    b.addEventListener('click', () => b.classList.toggle('sel'));
+    b.append(el('div', 'meta', (m.edited ? 'modifié · ' : '') + hhmm(m.t)));
+    b.addEventListener('click', () => msgActions(m));
     row.append(b); return row;
   }
   function appendMsg(m) {
     if (dayKey(m.t) !== lastDay) { lastDay = dayKey(m.t); $('msgs').append(el('div', 'day', dayLabel(m.t))); }
     $('msgs').append(msgEl(m));
   }
+  let replyTo = null;
+  const snippet = m => m.kind === 'text' ? m.text.slice(0, 80) : preview(m);
+  const setReply = m => { replyTo = m ? { id: m.id, name: m.name, text: snippet(m) } : null; $('replyBar').hidden = !m; if (m) { $('replyWho').textContent = m.name; $('replyTxt').textContent = snippet(m); $('txt').focus(); } };
+  $('replyX').addEventListener('click', () => setReply(null));
+  function msgActions(m) {
+    const mine = m.from === D.me.id, btns = [act('↩ Répondre', 'alt', () => { closeSheet(); setReply(m); })];
+    if (m.kind === 'text') btns.push(act('📋 Copier', 'alt', async () => { closeSheet(); try { await navigator.clipboard.writeText(m.text); toast('Message copié.'); } catch (e) { toast('Copie impossible sur ce navigateur.'); } }));
+    if (mine && m.kind === 'text') btns.push(act('✏️ Modifier', 'alt', () => editMsg(m)));
+    btns.push(act('🗑 Supprimer', 'bad', () => { closeSheet(); if (confirm('Supprimer ce message ?')) delMsg(m); }));
+    openSheet('Message de ' + (mine ? 'vous' : m.name) + ' · ' + hhmm(m.t), ...btns, cancel());
+  }
+  function editMsg(m) {
+    const inp = el('textarea', 'field'); inp.value = m.text; inp.rows = 3; inp.setAttribute('aria-label', 'Message');
+    openSheet('Modifier le message', inp, act('Enregistrer', '', () => {
+      const t = inp.value.trim(); if (!t) return toast('Le message est vide.');
+      if (t !== m.text) { m.text = t; m.edited = true; save(); }
+      closeSheet(); refresh();
+    }), cancel()); inp.focus();
+  }
+  function toggleFind(on) {
+    $('findBar').hidden = !on; $('findIn').value = '';
+    document.querySelectorAll('#msgs .row').forEach(r => { r.hidden = false; });
+    if (on) $('findIn').focus();
+  }
+  $('findIn').addEventListener('input', () => {
+    const q = $('findIn').value.trim().toLowerCase();
+    document.querySelectorAll('#msgs .row').forEach(r => { r.hidden = !!q && !r.textContent.toLowerCase().includes(q); });
+  });
+  $('findX').addEventListener('click', () => toggleFind(false));
   function delMsg(m) {
     D.msgs[m.room] = (D.msgs[m.room] || []).filter(x => x.id !== m.id); save();
     if (m.kind !== 'text') mediaDel(m.id);
@@ -154,7 +252,7 @@
   function openRoom(id) {
     const r = D.rooms.find(x => x.id === id);
     if (!r) { location.hash = ''; return; }
-    leaveRoom(); cur = id; lastDay = '';
+    leaveRoom(); cur = id; lastDay = ''; setReply(null); toggleFind(false);
     $('roomTitle').textContent = r.name; $('msgs').replaceChildren(); $('txt').value = ''; syncComposer();
     view('vRoom');
     for (const m of D.msgs[id] || []) appendMsg(m);
@@ -165,20 +263,12 @@
     urls.forEach(u => URL.revokeObjectURL(u)); urls = []; cur = null;
   }
   $('back').addEventListener('click', () => { location.hash = ''; });
-  $('roomMenu').addEventListener('click', () => {
-    const r = D.rooms.find(x => x.id === cur), del = el('button', 'btn bad', 'Supprimer ce groupe'), no = el('button', 'btn alt', 'Annuler');
-    del.addEventListener('click', () => {
-      if (D.rooms.length < 2) { closeSheet(); return toast('Gardez au moins un groupe.'); }
-      if (!confirm('Supprimer « ' + r.name + ' » et tous ses messages ?')) return;
-      (D.msgs[r.id] || []).forEach(m => { if (m.kind !== 'text') mediaDel(m.id); });
-      D.rooms = D.rooms.filter(x => x.id !== r.id); delete D.msgs[r.id]; save(); closeSheet(); location.hash = '';
-    });
-    no.addEventListener('click', closeSheet); openSheet(r.name, del, no);
-  });
+  $('roomMenu').addEventListener('click', () => roomActions(D.rooms.find(x => x.id === cur)));
 
   // ---------- Sending ----------
   function addMsg(part) {
-    const m = { id: uid(), room: cur, from: D.me.id, name: D.me.name, t: Date.now(), ...part };
+    const m = { id: uid(), room: cur, from: D.me.id, name: D.me.name, t: Date.now(), ...(replyTo ? { reply: replyTo } : {}), ...part };
+    setReply(null);
     if (!D.msgs[cur]) D.msgs[cur] = [];
     D.msgs[cur].push(m); save(); appendMsg(m); toBottom(); return m;
   }
