@@ -91,6 +91,14 @@ section { height: 100%; display: flex; flex-direction: column; }
 #sheet small { color: var(--mute); }
 #viewer { position: fixed; inset: 0; background: rgba(0,0,0,.92); z-index: 30; display: grid; place-items: center; }
 #viewer img { max-width: 100%; max-height: 100%; }
+.cwrap { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+.cwrap h3 { margin: 8px 0 0; color: var(--main); }
+.hint { margin: 4px 0 0; color: var(--mute); font-size: 13px; }
+.prow { display: flex; align-items: center; gap: 8px; }
+.prow span { flex: 1; }
+.prow .btn { padding: 8px 12px; }
+.acts { display: flex; flex-direction: column; gap: 8px; }
+.speaker { padding: 14px; border-radius: 14px; background: var(--soft); font-weight: 600; text-align: center; }
 #toast { position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: #222; color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; z-index: 40; max-width: 90%; text-align: center; }
 </style>
 </head>
@@ -113,9 +121,15 @@ section { height: 100%; display: flex; flex-direction: column; }
 
   <!-- Discussions list -->
   <section id="vRooms" hidden>
-    <header class="top"><img id="topLogo" alt=""><h1 id="topTitle"></h1><button class="ib" id="setBtn" aria-label="Réglages">⚙</button></header>
+    <header class="top"><img id="topLogo" alt=""><h1 id="topTitle"></h1><button class="ib" id="confBtn" aria-label="Conférence" hidden>🎙</button><button class="ib" id="setBtn" aria-label="Réglages">⚙</button></header>
     <div class="scroll"><div class="banner">Mode local : vos messages restent sur cet appareil. Le partage entre téléphones sera ajouté à l’étape suivante.</div><div id="rooms"></div></div>
     <button class="fab" id="newRoom" aria-label="Nouveau groupe">+</button>
+  </section>
+
+  <!-- Conference room (conf.js) -->
+  <section id="vConf" hidden>
+    <header class="top"><button class="ib" id="confBack" aria-label="Retour">←</button><h1 id="confTitle"></h1></header>
+    <div class="scroll" id="confBody"></div>
   </section>
 
   <!-- One discussion -->
@@ -139,6 +153,8 @@ section { height: 100%; display: flex; flex-direction: column; }
 <div id="shade" hidden><div id="sheet"></div></div>
 <div id="viewer" hidden><img alt=""></div>
 <div id="toast" hidden></div>
+<script src="config.js"></script>
 <script src="app.js"></script>
+<script src="conf.js"></script>
 </body>
 </html>

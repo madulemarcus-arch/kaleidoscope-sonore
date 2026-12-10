@@ -1,5 +1,5 @@
-const CACHE = 'berton-v5';
-const FILES = ['./', 'index.html', 'app.js', 'brands.js',
+const CACHE = 'berton-v6';
+const FILES = ['./', 'index.html', 'app.js', 'brands.js', 'conf.js', 'config.js', 'vendor/supabase.js', 'vendor/591.supabase.js', 'vendor/livekit-client.umd.js',
   'manifest-kisaala.webmanifest', 'manifest-bosenga.webmanifest', 'manifest-construction.webmanifest',
   'logo-kisaala.png', 'logo-bosenga.png', 'logo-construction.svg',
   'icon-kisaala-180.png', 'icon-kisaala-192.png', 'icon-kisaala-512.png',

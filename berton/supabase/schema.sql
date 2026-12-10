@@ -217,3 +217,13 @@ do $$ declare t text; begin
     end if;
   end loop;
 end $$;
+
+-- L'orateur rend lui-même la parole.
+create or replace function public.berton_release_floor(p_conf uuid) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update public.berton_floor set status = 'done', ended_at = now()
+    where conference_id = p_conf and user_id = auth.uid() and status = 'speaking';
+end $$;
+revoke all on function public.berton_release_floor(uuid) from public, anon;
+grant execute on function public.berton_release_floor(uuid) to authenticated;

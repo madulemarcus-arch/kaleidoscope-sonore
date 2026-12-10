@@ -6,7 +6,7 @@
   const B = window.BERTON_BRAND;
   const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-  const VIEWS = ['vChoose', 'vName', 'vRooms', 'vRoom'];
+  const VIEWS = ['vChoose', 'vName', 'vRooms', 'vRoom', 'vConf'];
   const view = id => VIEWS.forEach(v => { $(v).hidden = v !== id; });
   let toastTimer;
   const toast = msg => { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 3500); };
@@ -63,8 +63,9 @@
 
   // ---------- Modules (the screens of a version, listed in brands.js) ----------
   // Only the discussions exist for now; later modules register here and the versions turn them on in brands.js.
-  const MODULES = { chat: { title: 'Discussions', open: showRooms } };
+  const MODULES = { chat: { title: 'Discussions', open: showRooms }, conf: { title: 'Conférence', open: () => window.BertonConf && window.BertonConf.open() } };
   const home = () => { const id = B.modules.find(m => MODULES[m]); if (id) MODULES[id].open(); };
+  window.BertonApp = { $, el, toast, B, me: () => D.me, home: () => showRooms(), showConf: () => view('vConf') };
 
   // ---------- First launch ----------
   $('nameLogo').src = B.logo; $('nameTitle').textContent = B.name; $('nameWelcome').textContent = B.welcome;
@@ -104,6 +105,8 @@
     ok.addEventListener('click', go); inp.addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
     openSheet('Nouveau groupe', inp, ok); inp.focus();
   });
+  $('confBtn').hidden = !B.modules.includes('conf');
+  $('confBtn').addEventListener('click', () => MODULES.conf.open());
   $('setBtn').addEventListener('click', () => {
     const inp = el('input', 'field'); inp.value = D.me.name; inp.maxLength = 40; inp.setAttribute('aria-label', 'Votre nom');
     const ok = el('button', 'btn', 'Enregistrer'), info = el('small', '', B.name + ' · mode local, sur cet appareil.');
