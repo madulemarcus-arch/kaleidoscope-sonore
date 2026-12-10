@@ -1,0 +1,16 @@
+{
+  "name": "Kisaala Meet",
+  "short_name": "Kisaala",
+  "description": "Le parlement de la parole : discussions, conférences audio et comptes rendus.",
+  "lang": "fr",
+  "id": "./?v=kisaala",
+  "start_url": "./?v=kisaala",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#eeedf9",
+  "theme_color": "#2f2a6b",
+  "icons": [
+    { "src": "icon-kisaala-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-kisaala-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

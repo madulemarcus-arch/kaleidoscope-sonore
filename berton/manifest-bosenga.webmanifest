@@ -1,0 +1,16 @@
+{
+  "name": "Bosenga Family Meet",
+  "short_name": "Bosenga",
+  "description": "Discussions et appels en famille, entre frères.",
+  "lang": "fr",
+  "id": "./?v=bosenga",
+  "start_url": "./?v=bosenga",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#eef1f9",
+  "theme_color": "#1b2f66",
+  "icons": [
+    { "src": "icon-bosenga-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-bosenga-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Berton</title>
+<meta name="theme-color" content="#2f2a6b" id="tc">
+<link rel="icon" href="logo-kisaala.svg" id="fav">
+<script src="brands.js"></script>
+<script>
+// Pick the version before anything is painted: ?v=<id> wins, then the last one used; ?choose shows the chooser.
+(function () {
+  var q = new URLSearchParams(location.search), id = q.get('v');
+  if (q.has('choose')) id = null; else if (!id) { try { id = localStorage.getItem('berton-brand'); } catch (e) {} }
+  var b = window.BRANDS[id] || null; window.BERTON_BRAND = b;
+  if (!b) return;
+  var s = document.documentElement.style; s.setProperty('--main', b.main); s.setProperty('--accent', b.accent); s.setProperty('--soft', b.soft);
+  var link = function (rel, href) { var l = document.createElement('link'); l.rel = rel; l.href = href; document.head.appendChild(l); };
+  link('manifest', b.manifest); link('apple-touch-icon', b.icon);
+  document.getElementById('tc').content = b.main; document.getElementById('fav').href = b.logo;
+})();
+</script>
+<style>
+:root { --main: #2f2a6b; --accent: #e0a526; --soft: #eeedf9; --ink: #1d1b2e; --mute: #6b6880; --line: #e3e1ee; --danger: #c0392b; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { height: 100%; margin: 0; }
+body { font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--soft); overscroll-behavior: none; }
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; cursor: pointer; border: 0; background: none; }
+input, textarea { font: inherit; color: inherit; }
+#app { height: 100vh; height: 100dvh; max-width: 760px; margin: 0 auto; background: #fff; position: relative; box-shadow: 0 0 40px rgba(0,0,0,.08); }
+section { height: 100%; display: flex; flex-direction: column; }
+.top { display: flex; align-items: center; gap: 10px; padding: calc(10px + env(safe-area-inset-top)) 12px 10px; background: var(--main); color: #fff; }
+.top img { width: 36px; height: 36px; border-radius: 10px; }
+.top h1 { flex: 1; margin: 0; font-size: 18px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top .sub { font-size: 12px; opacity: .8; font-weight: 400; display: block; }
+.ib { width: 40px; height: 40px; border-radius: 50%; font-size: 20px; color: inherit; display: grid; place-items: center; flex: none; }
+.ib:active { background: rgba(255,255,255,.18); }
+.scroll { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.banner { margin: 12px; padding: 10px 12px; border-radius: 12px; background: var(--soft); font-size: 13px; color: var(--mute); }
+.room { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.room:active { background: var(--soft); }
+.av { width: 46px; height: 46px; border-radius: 50%; background: var(--main); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 18px; flex: none; }
+.room .mid { flex: 1; min-width: 0; }
+.room b { display: block; }
+.room .pv { color: var(--mute); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.room time { color: var(--mute); font-size: 12px; align-self: flex-start; padding-top: 3px; }
+.fab { position: absolute; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); width: 58px; height: 58px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 30px; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+.center { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 14px; padding: 28px; text-align: center; }
+.center img.big { width: 96px; height: 96px; border-radius: 24px; margin: 0 auto; }
+.center h2 { margin: 0; color: var(--main); }
+.center p { margin: 0; color: var(--mute); }
+.field { width: 100%; padding: 13px 14px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; outline: none; }
+.field:focus { border-color: var(--main); }
+.btn { padding: 13px 18px; border-radius: 12px; background: var(--main); color: #fff; font-weight: 600; }
+.btn.alt { background: var(--soft); color: var(--main); }
+.btn.bad { background: var(--danger); }
+.card { display: flex; gap: 14px; align-items: center; text-align: left; padding: 14px; border-radius: 16px; background: var(--soft); border: 1.5px solid var(--line); width: 100%; }
+.card img { width: 54px; height: 54px; border-radius: 14px; }
+.card b { display: block; color: var(--ink); }
+.card span { color: var(--mute); font-size: 14px; }
+#scroll { background: var(--soft); }
+#msgs { padding: 10px 10px 4px; display: flex; flex-direction: column; gap: 4px; }
+.day { align-self: center; margin: 10px 0 4px; padding: 3px 12px; border-radius: 99px; background: rgba(0,0,0,.07); color: var(--mute); font-size: 12px; text-transform: capitalize; }
+.row { display: flex; }
+.row.mine { justify-content: flex-end; }
+.bubble { max-width: 82%; padding: 7px 10px 5px; border-radius: 14px; background: #fff; box-shadow: 0 1px 1px rgba(0,0,0,.08); position: relative; overflow-wrap: anywhere; }
+.row.mine .bubble { background: var(--main); color: #fff; border-bottom-right-radius: 4px; }
+.row.theirs .bubble { border-bottom-left-radius: 4px; }
+.who { font-size: 12px; font-weight: 700; color: var(--accent); }
+.txt { white-space: pre-wrap; }
+.meta { font-size: 11px; opacity: .65; text-align: right; margin-top: 2px; }
+.bubble img.pic, .bubble video { display: block; max-width: 100%; max-height: 320px; border-radius: 10px; margin-bottom: 2px; background: #000; }
+.bubble img.pic { cursor: zoom-in; }
+.bubble audio { display: block; width: 240px; max-width: 100%; height: 40px; }
+.cap { font-size: 13px; opacity: .85; margin-bottom: 2px; }
+.file { display: flex; align-items: center; gap: 8px; color: inherit; text-decoration: underline; }
+.del { display: none; margin-top: 4px; padding: 4px 10px; border-radius: 8px; background: rgba(255,255,255,.2); font-size: 13px; }
+.bubble.sel .del { display: inline-block; }
+.composer { display: flex; align-items: flex-end; gap: 6px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--line); }
+.composer textarea { flex: 1; resize: none; max-height: 120px; padding: 10px 14px; border: 1.5px solid var(--line); border-radius: 22px; outline: none; background: var(--soft); }
+.composer .ib { color: var(--main); }
+.composer .go { background: var(--main); color: #fff; }
+.composer .rec { color: var(--danger); }
+.recbar { flex: 1; display: flex; align-items: center; gap: 10px; padding: 0 8px; font-variant-numeric: tabular-nums; color: var(--danger); font-weight: 600; }
+.recbar i { width: 10px; height: 10px; border-radius: 50%; background: var(--danger); animation: bl 1s infinite; }
+@keyframes bl { 50% { opacity: .2; } }
+#shade { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: flex-end; justify-content: center; z-index: 20; }
+#sheet { width: 100%; max-width: 760px; background: #fff; border-radius: 20px 20px 0 0; padding: 18px 18px calc(18px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 12px; }
+#sheet h3 { margin: 0; color: var(--main); }
+#sheet small { color: var(--mute); }
+#viewer { position: fixed; inset: 0; background: rgba(0,0,0,.92); z-index: 30; display: grid; place-items: center; }
+#viewer img { max-width: 100%; max-height: 100%; }
+.cwrap { display: flex; flex-direction: column; gap: 10px; padding: 14px; }
+.cwrap h3 { margin: 8px 0 0; color: var(--main); }
+.hint { margin: 4px 0 0; color: var(--mute); font-size: 13px; }
+.prow { display: flex; align-items: center; gap: 8px; }
+.prow span { flex: 1; }
+.prow .btn { padding: 8px 12px; }
+.acts { display: flex; flex-direction: column; gap: 8px; }
+.speaker { padding: 14px; border-radius: 14px; background: var(--soft); font-weight: 600; text-align: center; }
+#toast { position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: #222; color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; z-index: 40; max-width: 90%; text-align: center; }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- Version chooser (only when no version is selected yet) -->
+  <section id="vChoose" hidden>
+    <div class="center"><h2>Berton</h2><p>Choisissez votre version</p><div id="cards" style="display:flex;flex-direction:column;gap:12px"></div></div>
+  </section>
+
+  <!-- First launch: ask the name -->
+  <section id="vName" hidden>
+    <div class="center">
+      <img class="big" id="nameLogo" alt="">
+      <h2 id="nameTitle"></h2><p id="nameWelcome"></p>
+      <input class="field" id="nameIn" placeholder="Votre nom" maxlength="40" autocomplete="name" aria-label="Votre nom">
+      <button class="btn" id="nameGo">Commencer</button>
+    </div>
+  </section>
+
+  <!-- Discussions list -->
+  <section id="vRooms" hidden>
+    <header class="top"><img id="topLogo" alt=""><h1 id="topTitle"></h1><button class="ib" id="confBtn" aria-label="Conférence" hidden>🎙</button><button class="ib" id="setBtn" aria-label="Réglages">⚙</button></header>
+    <div class="scroll"><div class="banner">Mode local : vos messages restent sur cet appareil. Le partage entre téléphones sera ajouté à l’étape suivante.</div><div id="rooms"></div></div>
+    <button class="fab" id="newRoom" aria-label="Nouveau groupe">+</button>
+  </section>
+
+  <!-- Conference room (conf.js) -->
+  <section id="vConf" hidden>
+    <header class="top"><button class="ib" id="confBack" aria-label="Retour">←</button><h1 id="confTitle"></h1></header>
+    <div class="scroll" id="confBody"></div>
+  </section>
+
+  <!-- One discussion -->
+  <section id="vRoom" hidden>
+    <header class="top"><button class="ib" id="back" aria-label="Retour">←</button><h1 id="roomTitle"></h1><button class="ib" id="roomMenu" aria-label="Options du groupe">⋮</button></header>
+    <div class="scroll" id="scroll"><div id="msgs"></div></div>
+    <div class="composer" id="composer">
+      <label class="ib" for="fileIn" aria-label="Joindre un fichier">📎</label>
+      <input type="file" id="fileIn" multiple hidden>
+      <textarea id="txt" rows="1" placeholder="Message" aria-label="Message"></textarea>
+      <button class="ib rec" id="mic" aria-label="Enregistrer un message vocal">🎤</button>
+      <button class="ib go" id="send" aria-label="Envoyer" hidden>➤</button>
+    </div>
+    <div class="composer" id="recBar" hidden>
+      <button class="ib" id="recCancel" aria-label="Annuler l’enregistrement">✖</button>
+      <div class="recbar"><i></i><span id="recTime">0:00</span></div>
+      <button class="ib go" id="recSend" aria-label="Envoyer le message vocal">➤</button>
+    </div>
+  </section>
+</div>
+<div id="shade" hidden><div id="sheet"></div></div>
+<div id="viewer" hidden><img alt=""></div>
+<div id="toast" hidden></div>
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script src="conf.js"></script>
+</body>
+</html>
