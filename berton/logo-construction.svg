@@ -1,1 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#1f3a5f"/><circle cx="256" cy="256" r="176" fill="none" stroke="#e8731a" stroke-width="18"/><text x="256" y="290" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-weight="700" font-size="150" fill="#fff">KC</text><path d="M180 396h152" stroke="#e8731a" stroke-width="14" stroke-linecap="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#1f3a5f"/>
+  <!-- hard hat -->
+  <path d="M146 242 A110 110 0 0 1 366 242 Z" fill="#e8731a"/>
+  <rect x="241" y="118" width="30" height="124" rx="10" fill="#c45f10"/>
+  <rect x="112" y="242" width="288" height="28" rx="14" fill="#e8731a"/>
+  <!-- K built from steel beams -->
+  <g stroke="#ffffff" stroke-width="44" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <path d="M198 332 V440"/>
+    <path d="M206 392 L338 332"/>
+    <path d="M206 392 L342 442"/>
+  </g>
+  <path d="M112 482 H400" stroke="#e8731a" stroke-width="12" stroke-linecap="round"/>
+</svg>
