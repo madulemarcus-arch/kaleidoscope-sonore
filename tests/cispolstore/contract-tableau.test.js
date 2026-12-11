@@ -18,4 +18,18 @@ ok('body never names the default company',!/CISPOLstore/.test(c.body));
 const doc=await p.evaluate(()=>App.contractDoc(App.db.contracts[0],'','s'));
 ok('document shows the entered company identifiers',/ACME Connect SARL/.test(doc)&&/CD\/KIN\/RCCM\/99-X-1234/.test(doc)&&/01-F4300-N12345X/.test(doc)&&/A0987654B/.test(doc)&&/12 Av\. Test/.test(doc)&&/Jeanne Test/.test(doc));
 ok('title, parties, no leftover placeholder or default name',/SOUS TABLEAU DE BORD/.test(doc)&&/LE PRESTATAIRE/.test(doc)&&/LE CLIENT/.test(doc)&&/Jean K/.test(doc)&&!/\{\{/.test(doc)&&!/CISPOLstore/.test(doc.replace(/stamp\.png|logo\.png/g,'')));
+await p.keyboard.press('Escape');await p.waitForTimeout(200);
+// client = company: its own identifiers fill the client box
+await p.evaluate(()=>App.go('contracts'));await p.waitForTimeout(300);
+await p.click('[data-act=ct_new]');await p.waitForTimeout(400);
+await p.selectOption('#ct_type','tableau');await p.waitForTimeout(200);
+ok('company fields hidden by default',await p.evaluate(()=>document.getElementById('ct_corp').hidden));
+await p.selectOption('#ct_kind','entreprise');
+ok('company fields shown',await p.evaluate(()=>!document.getElementById('ct_corp').hidden));
+await p.fill('#ct_pname','Société X SA');await p.fill('#ct_prccm','CD/KIN/RCCM/20-B-777');await p.fill('#ct_pidnat','01-A1-N999Z');await p.fill('#ct_pimpot','A1234567Q');await p.fill('#ct_prep','Paul Mutombo, Directeur');
+await p.evaluate(()=>{[...document.querySelectorAll('dialog button')].find(b=>/Créer le contrat/.test(b.textContent)).click()});await p.waitForTimeout(800);
+const c2=await p.evaluate(()=>App.db.contracts.find(x=>x.party&&x.party.kind==='entreprise'));
+ok('company contract saved with its identifiers',c2&&c2.party.rccm==='CD/KIN/RCCM/20-B-777'&&c2.party.rep==='Paul Mutombo, Directeur');
+const doc2=await p.evaluate(id=>App.contractDoc(App.db.contracts.find(x=>x.id===id),'','s'),c2.id);
+ok('client box shows the company identifiers and its representative, provider box still ACME',/Société X SA/.test(doc2)&&/CD\/KIN\/RCCM\/20-B-777/.test(doc2)&&/01-A1-N999Z/.test(doc2)&&/A1234567Q/.test(doc2)&&/Paul Mutombo/.test(doc2)&&/ACME Connect SARL/.test(doc2)&&/CD\/KIN\/RCCM\/99-X-1234/.test(doc2));
 ok('no page errors',errs.length===0,errs.join('|'));await b.close();process.exit(f?1:0)})();
