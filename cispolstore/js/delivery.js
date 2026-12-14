@@ -38,7 +38,7 @@
       <dl class="kv"><dt>Adresse</dt><dd>${esc(d.address || '—')}</dd><dt>Date</dt><dd>${App.fdate(d.date)}${d.driverName ? ' · ' + esc(d.driverName) : ''}</dd>${inv ? `<dt>Facture</dt><dd>${esc(inv.number)}${d.collect ? ' · encaissé par le livreur' : ''}${due > 0.004 ? ` · <b class="warn">à encaisser ${App.fmt(due, inv.currency)}</b>` : ' · réglée'}</dd>` : ''}${d.note ? `<dt>Note</dt><dd>${esc(d.note)}</dd>` : ''}${d.status === 'done' ? `<dt>Livrée le</dt><dd>${App.fdate(d.doneAt)}${d.collected ? ' · encaissé ' + App.fmt(d.collected, d.collectedCur) : ''}</dd>` : ''}</dl>
       <div class="bar" style="margin-top:8px">${ph ? `<a class="btn sm sec" href="tel:${esc(tel(ph))}" style="text-decoration:none">📞</a>` : ''}${w ? `<a class="btn sm sec" href="${w}" target="_blank" rel="noopener" style="text-decoration:none">💬</a>` : ''}${d.address ? `<a class="btn sm sec" href="${maps(d.address)}" target="_blank" rel="noopener" style="text-decoration:none">🗺️ Itinéraire</a>` : ''}
         ${active ? `${d.status === 'todo' || d.status === 'failed' ? `<button class="btn sm sec" data-act="dl_go" data-id="${d.id}">▶ En route</button>` : ''}<button class="btn sm" data-act="dl_done" data-id="${d.id}">✓ Livrée</button><button class="btn sm del" data-act="dl_fail" data-id="${d.id}">✗ Échec</button>` : ''}
-        ${mine() ? '' : `<button class="btn sm sec" data-act="editdl" data-id="${d.id}">✏️</button>`}</div></div>`;
+        ${inv ? `<button class="btn sm sec" data-act="dl_note" data-id="${d.id}" title="Bon de livraison">📄 Bon</button>` : ''}${mine() ? '' : `<button class="btn sm sec" data-act="editdl" data-id="${d.id}">✏️</button>`}</div></div>`;
   };
   App.actions.dl_filter = d => { st.f = d.f; App.refresh(); };
   const find = id => App.db.deliveries.find(d => d.id === id);
@@ -90,6 +90,34 @@
     $('f_i').onchange = () => { const i = App.invoice($('f_i').value); if (i && !$('f_it').value) $('f_it').value = i.lines.filter(l => !/^abonnement/i.test(l.desc)).map(l => `${l.qty} × ${l.desc}`).join(', '); };
     if (isNew && x.clientId) fill();
   };
+
+  // ---------- Delivery note (bon de livraison): same header / boxes / footer as the invoice, no prices ----------
+  // number derived from the invoice (FAC-2026-0002 -> BL-2026-0002): nothing extra to store
+  App.blNo = i => 'BL-' + String(i.number).replace(/^[A-Z]+-/, '');
+  App.blFileName = i => App.docName(App.cname(App.client(i.clientId)), 'Bon de livraison ' + App.blNo(i));
+  App.deliveryNoteDoc = (i, logo, stamp) => {
+    const K = App.docKit, co = App.db.settings.company, c = App.client(i.clientId);
+    const dl = App.db.deliveries.filter(d => d.invoiceId === i.id).sort((a, b) => (b.date || '').localeCompare(a.date || ''))[0];
+    let ls = i.lines.filter(l => !/^(abonnement|installation)/i.test(l.desc)); if (!ls.length) ls = i.lines;
+    const qty = ls.reduce((a, l) => a + (+l.qty || 0), 0);
+    const rows = ls.map((l, n) => { const pr = l.pid && App.prod(l.pid); return `<tr><td>${esc(l.ref || (pr && pr.ref) || App.lineRef(n))}</td><td>${esc(l.desc).replace(/ \(/, '<br>(')}</td><td class="r">${App.nf(l.qty, 2)}${l.unit ? ' ' + esc(l.unit) : ''}</td><td class="r">${App.nf(l.qty, 2)}${l.unit ? ' ' + esc(l.unit) : ''}</td><td style="text-align:center">☐</td></tr>`; }).join('');
+    const adr = (dl && dl.address) || (c && (c.installAddr || c.address)) || '—', ph = (dl && dl.phone) || (c && c.phone) || '';
+    const empty = `<div style="height:2.4cm"></div>`;
+    return `<div class="paper">${K.head(co, logo)}
+      ${K.boxes('BON DE LIVRAISON', [['Numéro', `<b>${esc(App.blNo(i))}</b>`], ['Date', App.fdate((dl && dl.date) || App.today())], ['Facture', esc(i.number) + ' du ' + App.fdate(i.date)], co.city && ['Lieu', esc(co.city)], dl && dl.driverName && ['Livreur', esc(dl.driverName)]], 'LIVRÉ À', [['Nom', `<b>${esc(App.cname(c))}</b>`], ['Code Client', esc(c ? c.code : '—')], ['Adresse de livraison', esc(adr)], ph && ['Téléphone', esc(ph)]])}
+      <table class="items"><thead><tr><th style="width:14%">Référence</th><th>Désignation</th><th class="r" style="width:14%">Commandé</th><th class="r" style="width:14%">Livré</th><th style="width:11%;text-align:center">Conforme</th></tr></thead><tbody>${rows}</tbody></table>
+      <table class="tots"><tr class="net"><td>TOTAL ARTICLES LIVRÉS :</td><td>${App.nf(qty, 2)}</td></tr></table>
+      <div class="wb"><b>Observations : </b>${dl && dl.note ? esc(dl.note) : '<span style="color:#718096">Réserves éventuelles à porter ci-dessous avant signature.</span>'}<br><i>Le client reconnaît avoir reçu les articles ci-dessus, vérifiés en sa présence. Toute réserve doit être notée à la livraison.</i></div>
+      <table class="sg"><tr><td class="s2">${empty}</td><td class="gp"></td><td class="s2"><img src="${esc(stamp || co.stamp || 'stamp.png')}" alt=""></td></tr><tr><td class="ln">Le client<br><small>Nom, date et signature — « Reçu en bon état »</small></td><td class="gp"></td><td class="ln">Le livreur · ${esc(co.name)}</td></tr></table>
+      ${K.foot(stamp, true)}</div>`;
+  };
+  const blInv = id => App.invoice(id);
+  App.actions.blprint = async d => { const i = blInv(d.id); if (i) App.docKit.print(App.blFileName(i), App.deliveryNoteDoc(i, await App.docKit.logoData(), await App.docKit.stampData())); };
+  App.actions.blpdf = async d => { const i = blInv(d.id); if (i) App.sharePdf(`${App.blFileName(i)}.pdf`, App.deliveryNoteDoc(i, await App.docKit.logoData(), await App.docKit.stampData())); };
+  App.actions.blword = async d => { const i = blInv(d.id); if (!i) return; const K = App.docKit;
+    App.download(`${App.blFileName(i)}.doc`, `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>${esc(App.blFileName(i))}</title><style>body{margin:0}@page{size:A4;margin:1.4cm 1.5cm 1.1cm}${K.DOC_CSS()}</style></head><body>${App.deliveryNoteDoc(i, await K.logoData(), await K.stampData())}${K.made()}</body></html>`, 'application/msword'); };
+  // from a delivery card: its linked invoice
+  App.actions.dl_note = d => { const x = find(d.id); if (x && x.invoiceId) App.actions.blprint({ id: x.invoiceId }); };
   // shortcut from an invoice
   App.actions.dl_fromInv = d => { const i = App.invoice(d.id); App.deliveryForm(null, { clientId: i.clientId, invoiceId: i.id }); };
 })();
