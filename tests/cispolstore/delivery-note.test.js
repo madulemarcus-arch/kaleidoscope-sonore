@@ -1,0 +1,24 @@
+const BASE = process.env.BASE_URL || 'http://localhost:8774';
+const { chromium, devices } = require('playwright'); let f = 0; const ok = (n, c, x = '') => { console.log((c ? 'PASS ' : 'FAIL ') + n + (x ? ' ' + x : '')); if (!c) f++ };
+(async () => { const b = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined }); const ctx = await b.newContext({ ...devices['Pixel 5'] }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
+  await p.goto(BASE + '/index.html'); await p.waitForTimeout(500); await p.click('[data-lk=skip]').catch(() => {});
+  const r = await p.evaluate(() => {
+    Object.assign(App.db.settings.company, { name: 'ACME Connect SARL', rccm: 'CD/KIN/RCCM/21-B-001', idnat: '01-X-N1', impot: 'A000111Z', address: '1 av. Test, Kinshasa', city: 'Kinshasa' });
+    App.db.clients.push({ id: 'cb1', type: 'gere', name: 'Marie Kabasele', phone: '0810000001', code: 'CL-B1', address: 'Av. Lumumba 5' });
+    const inv = App.createInvoice({ type: 'materiel', clientId: 'cb1', currency: 'USD', payMode: 'Cash', lines: [{ desc: 'Kit Starlink', qty: 1, price: 600, cost: 0 }, { desc: 'Routeur', qty: 2, price: 40, cost: 0, ref: 'RT-1' }, { desc: 'Installation', qty: 1, price: 80, cost: 0 }] }, 0);
+    App.db.deliveries.push({ id: 'dd1', clientId: 'cb1', invoiceId: inv.id, items: 'x', address: 'Gombe, Rue 9', phone: '0899', date: App.today(), driverName: 'Lionel', status: 'todo', note: 'Fragile' }); App.save();
+    const d = document.createElement('div'); d.innerHTML = App.deliveryNoteDoc(inv, '', '');
+    return { no: App.blNo(inv), inv: inv.number, t: d.textContent, rows: [...d.querySelectorAll('.items tbody tr')].map(tr => tr.textContent), html: d.innerHTML, fn: App.blFileName(inv) };
+  });
+  ok('number derived BL-…', /^BL-\d{4}-\d{4}$/.test(r.no) && r.inv.endsWith(r.no.slice(3)), r.no);
+  ok('company identifiers in header', /ACME CONNECT SARL/.test(r.t) && /CD\/KIN\/RCCM\/21-B-001/.test(r.t) && /A000111Z/.test(r.t));
+  ok('title, invoice reference, driver, delivery address', /BON DE LIVRAISON/.test(r.t) && r.t.includes(r.inv) && /Lionel/.test(r.t) && /Gombe, Rue 9/.test(r.t));
+  ok('goods only (no installation), no prices', r.rows.length === 2 && !/Installation/.test(r.t) && !/600|\$/.test(r.rows.join('')), r.rows.join('|'));
+  ok('quantity total 3', /TOTAL ARTICLES LIVRÉS :3,00|TOTAL ARTICLES LIVRÉS :3/.test(r.t.replace(/\s/g, ' ').replace(/ : /, ' :')) || /3,00/.test(r.t));
+  ok('signature areas + note', /Le client/.test(r.t) && /Le livreur/.test(r.t) && /Fragile/.test(r.t));
+  ok('file name', /Bon de livraison BL-/.test(r.fn) && /^Marie Kabasele/.test(r.fn), r.fn);
+  await p.evaluate(() => App.go('invoice', { id: App.db.invoices[App.db.invoices.length - 1].id })); await p.waitForTimeout(300);
+  ok('invoice screen has the delivery-note buttons', !!(await p.$('[data-act=blprint]')) && !!(await p.$('[data-act=blpdf]')) && !!(await p.$('[data-act=blword]')));
+  await p.evaluate(() => App.go('livraisons')); await p.waitForTimeout(300);
+  ok('delivery card has the "Bon" button', !!(await p.$('[data-act=dl_note]')));
+  ok('no page errors', errs.length === 0, errs.join('|')); await b.close(); process.exit(f ? 1 : 0) })();
