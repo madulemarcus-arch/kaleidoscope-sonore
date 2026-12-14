@@ -86,7 +86,26 @@ add name=prof-zone hotspot-address=172.16.0.1 dns-name=wifi.zone html-directory=
 #   on-login        -> LIE le voucher a la MAC du 1er appareil (impossible
 #                      de le reutiliser sur un autre telephone)
 #   idle/keepalive  -> deconnecte les appareils inactifs / partis
-:local bind "{:local u \$user; :local m \$\"mac-address\"; :if ([/ip hotspot user get [find name=\$u] mac-address]=00:00:00:00:00:00) do={/ip hotspot user set [find name=\$u] mac-address=\$m}}"
+# Script appele a chaque connexion (via les variables globales hsUser / hsMac) :
+#   1) lie le voucher a la MAC du 1er appareil ;
+#   2) si le commentaire du voucher est "val=30d", demarre la VALIDITE
+#      CALENDAIRE : le commentaire devient "exp=<date d'expiration>".
+#      L'expiration ne depend plus du temps connecte (voir expire-vouchers).
+/system script add name=on-login-zone policy=read,write,policy,test source={
+  :global hsUser; :global hsMac;
+  :local id [/ip hotspot user find where name=$hsUser];
+  :if ([:len $id] > 0) do={
+    :if ([/ip hotspot user get $id mac-address] = 00:00:00:00:00:00) do={
+      /ip hotspot user set $id mac-address=$hsMac;
+    }
+    :local c [/ip hotspot user get $id comment];
+    :if ([:pick $c 0 4] = "val=") do={
+      :local v [:totime [:pick $c 4 [:len $c]]];
+      /ip hotspot user set $id comment=("exp=" . [:tostr ([:timestamp] + $v)]);
+    }
+  }
+}
+:local bind "{:global hsUser \$user; :global hsMac \$\"mac-address\"; /system script run on-login-zone}"
 
 /ip hotspot user profile
 add name=1h     rate-limit=2M/2M   shared-users=1 session-timeout=1h  idle-timeout=5m keepalive-timeout=2m \
@@ -95,7 +114,9 @@ add name=3h     rate-limit=3M/3M   shared-users=1 session-timeout=3h  idle-timeo
     status-autorefresh=1m add-mac-cookie=no on-login=$bind
 add name=1jour  rate-limit=3M/3M   shared-users=1 session-timeout=1d  idle-timeout=10m keepalive-timeout=2m \
     status-autorefresh=1m add-mac-cookie=yes mac-cookie-timeout=1d on-login=$bind
-add name=1semaine rate-limit=4M/4M shared-users=1 session-timeout=1d  idle-timeout=10m keepalive-timeout=2m \
+add name=1semaine rate-limit=4M/4M shared-users=1 idle-timeout=10m keepalive-timeout=2m \
+    status-autorefresh=1m add-mac-cookie=yes mac-cookie-timeout=3d on-login=$bind
+add name=1mois  rate-limit=5M/5M   shared-users=1 idle-timeout=10m keepalive-timeout=2m \
     status-autorefresh=1m add-mac-cookie=yes mac-cookie-timeout=3d on-login=$bind
 
 # addresses-per-mac=1 : une seule adresse IP par appareil (stoppe les
@@ -112,18 +133,44 @@ add name=1semaine rate-limit=4M/4M shared-users=1 session-timeout=1d  idle-timeo
 # ---------- 7. Generateur de vouchers --------------------------------
 # Lancer :  /system script run gen-vouchers   (modifier n, profil, duree)
 /system script add name=gen-vouchers policy=read,write,policy,test source={
+  # --- A MODIFIER ---
+  # Ticket au TEMPS CONNECTE (ex. 1 h de connexion, sans date limite) :
+  #     :local prof "1h";  :local dur 1h;  :local val "";
+  # Ticket a VALIDITE CALENDAIRE (ex. 1 mois a partir de la 1ere connexion,
+  # connexion illimitee pendant ce temps) :
+  #     :local prof "1mois";  :local dur 0s;  :local val "30d";
   :local n 20;
-  :local prof "1h";
-  :local dur 1h;
+  :local prof "1mois";
+  :local dur 0s;
+  :local val "30d";
   :local chars "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   :for i from=1 to=$n do={
     :local c "";
     :for j from=1 to=6 do={
       :set c ($c . [:pick $chars [:rndnum from=0 to=([:len $chars]-1)]]);
     }
-    /ip hotspot user add name=$c password=$c profile=$prof limit-uptime=$dur comment=("voucher " . [/system clock get date]);
+    :local cm ("voucher " . [/system clock get date]);
+    :if ($val != "") do={ :set cm ("val=" . $val) }
+    /ip hotspot user add name=$c password=$c profile=$prof limit-uptime=$dur comment=$cm;
   }
 }
+
+# Expiration CALENDAIRE : toutes les 5 min, supprime les vouchers dont la
+# date "exp=" est depassee, coupe leur session et efface leur cookie.
+/system script add name=expire-vouchers policy=read,write,policy,test source={
+  :local now [:timestamp];
+  :foreach u in=[/ip hotspot user find where comment~"^exp="] do={
+    :local c [/ip hotspot user get $u comment];
+    :local e [:totime [:pick $c 4 [:len $c]]];
+    :if ($now >= $e) do={
+      :local n [/ip hotspot user get $u name];
+      :foreach a in=[/ip hotspot active find where user=$n] do={ /ip hotspot active remove $a }
+      :foreach k in=[/ip hotspot cookie find where user=$n] do={ /ip hotspot cookie remove $k }
+      /ip hotspot user remove $u;
+    }
+  }
+}
+/system scheduler add name=expire-vouchers interval=5m on-event="/system script run expire-vouchers" start-time=startup
 
 # Nettoyage : supprime les vouchers dont le temps est entierement consomme
 /system script add name=clean-vouchers policy=read,write,policy,test source={
