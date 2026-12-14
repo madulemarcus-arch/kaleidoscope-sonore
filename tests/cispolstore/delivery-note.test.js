@@ -21,4 +21,5 @@ const { chromium, devices } = require('playwright'); let f = 0; const ok = (n, c
   ok('invoice screen has the delivery-note buttons', !!(await p.$('[data-act=blprint]')) && !!(await p.$('[data-act=blpdf]')) && !!(await p.$('[data-act=blword]')));
   await p.evaluate(() => App.go('livraisons')); await p.waitForTimeout(300);
   ok('delivery card has the "Bon" button', !!(await p.$('[data-act=dl_note]')));
+  ok('delivery card shows the delivery-note number', await p.evaluate(() => /Bon\s*BL-\d{4}-\d{4}/.test(document.querySelector('#view .card').textContent)));
   ok('no page errors', errs.length === 0, errs.join('|')); await b.close(); process.exit(f ? 1 : 0) })();
