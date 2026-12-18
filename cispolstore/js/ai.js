@@ -388,6 +388,17 @@
       html: hero(`☀️ ${hi}${esc(who)}`, `${App.fdate(App.today())} · ${M.items.length ? `${M.items.length} chose(s) à faire aujourd'hui, la plus urgente en premier.` : 'Rien d\'urgent aujourd\'hui.'}`)
         + (M.items.length ? M.items.map((x, k) => `<button class="card item" data-act="go" data-v="${x.v}" style="width:100%;text-align:left;margin-bottom:10px;display:flex;gap:12px;align-items:center"><span style="font-size:26px">${x.ic}</span><div class="grow"><b>${k + 1}. ${esc(x.t)}</b><small style="display:block" class="mut">${esc(x.d)}</small></div>${x.w >= 3 ? '<span class="pill bad">Urgent</span>' : '<span class="mut">›</span>'}</button>`).join('') : card('🎉 Tout est à jour', '<p class="mut">Pas de relance, de livraison, d\'impayé ni de rupture de stock à traiter. Bonne journée !</p>'))
         + (M.yest ? card('Hier', row('Ventes d\'hier', $u(M.yest.ca), M.yest.avg > 0.004 ? trend(M.yest.ca, M.yest.avg) : '') + row('Moyenne par jour (30 jours)', $u(M.yest.avg))) : '')
+        + `<div class="bar" style="margin:6px 0 10px"><button class="btn" data-act="go" data-v="${App.ROLES && App.user && App.ROLES[App.user.role] ? App.ROLES[App.user.role].home : 'home'}" style="flex:1">Commencer la journée →</button></div>`
+        + `<label class="spread card" style="margin-bottom:10px;cursor:pointer"><span>☀️ Ouvrir ce briefing à la première ouverture de chaque jour</span><input type="checkbox" data-act="ai_briefauto" ${App.db.settings.briefAuto === false ? '' : 'checked'} style="width:22px;height:22px"></label>`
     };
   };
+  // ---------- Briefing at the first opening of the day ----------
+  // Remembered per device and per profile (localStorage, convenience only); switchable from the briefing screen.
+  const BK = 'cispol.brief', bkey = () => App.today() + '|' + (App.user ? App.user.id : '');
+  const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+  App.briefDue = () => App.db.settings.briefAuto !== false && App.canView('aimorning') && lsGet(BK) !== bkey()
+    && !(navigator.webdriver && !lsGet('cispol.forceBrief')) && !(App.multi() && !App.user);
+  App.briefShow = () => { if (!App.briefDue()) return false; lsSet(BK, bkey()); App.go('aimorning', { auto: 1 }, true); return true; };
+  App.actions.ai_briefauto = () => { App.db.settings.briefAuto = App.db.settings.briefAuto === false; App.save(); App.toast(App.db.settings.briefAuto ? 'Le briefing s\'ouvrira à la première ouverture de chaque jour' : 'Le briefing ne s\'ouvrira plus tout seul'); App.refresh(); };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) App.briefShow(); });
 })();

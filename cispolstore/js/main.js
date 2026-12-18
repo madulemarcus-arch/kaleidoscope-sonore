@@ -7,7 +7,8 @@
   App.go('home', {}, true);
   App.applyRole();
   // App shortcuts (long-press menu on Android): ?go=<view> opens that screen when the active profile may see it
-  { const g = new URLSearchParams(location.search).get('go'); if (g && App.views[g] && App.canView(g)) App.go(g, {}, true); }
+  { const g = new URLSearchParams(location.search).get('go'); if (g && App.views[g] && App.canView(g)) App.go(g, {}, true); else if (App.briefShow) App.briefShow(); }   // otherwise: morning briefing at the first opening of the day
+  if (App.briefShow) { const ml = App.me_login; App.me_login = u => { ml(u); App.briefShow(); }; }
 
   if (App.hasPin() && !(window.__enc && window.__enc.fresh && !App.multi())) App.showLock('enter', 'unlock');   // the passphrase was just typed: no second code (with profiles, the PIN still chooses the profile)
   else if (!App.db.settings.pinAsked) { App.db.settings.pinAsked = true; App.save(); App.showLock('new1', 'setup'); }
