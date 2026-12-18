@@ -4,6 +4,9 @@
   'use strict';
   const App = window.App, esc = App.esc;
   const VIEWS = [
+    ['aimorning', '☀️', 'Briefing du matin', 'Les choses à faire aujourd\'hui, sur un seul écran'],
+    ['airisk', '🚨', 'Risque client', 'Bons payeurs, clients à surveiller, payé d\'avance seulement'],
+    ['aichurn', '🔄', 'Fidélité et départs', 'Abonnés qui risquent de partir, taux de renouvellement'],
     ['aifin', '💰', 'Assistant financier', 'Chiffre d\'affaires, bénéfice, encaissements, impayés'],
     ['aicom', '🤝', 'Assistant commercial', 'Meilleurs clients, clients à relancer, produits phares'],
     ['aiexp', '💸', 'Analyse des dépenses', 'Où part l\'argent, hausses, poids des dépenses'],
@@ -291,4 +294,100 @@
       r.onresult = ev => ask(ev.results[0][0].transcript, true); r.onerror = ev => App.toast(ev.error === 'network' ? 'Commande vocale : connexion nécessaire sur ce téléphone' : ev.error === 'not-allowed' ? 'Autorisez le micro pour l\'application' : 'Je n\'ai pas entendu, réessayez'); r.start(); } catch (e) { App.toast('Micro indisponible'); }
   };
   document.addEventListener('submit', e => { if (e.target && e.target.id === 'ai_form') { e.preventDefault(); App.actions.ai_send({}); } }, true);
+  // ---------- Risque client: payment behaviour of each client ----------
+  // For each invoice: days from its date to the payment that settled it (or its age if still open).
+  App.aiRisk = () => {
+    const t = App.today(), pays = {};
+    App.db.payments.forEach(p => { if (p.invoiceId) (pays[p.invoiceId] = pays[p.invoiceId] || []).push(p); });
+    const by = {};
+    App.db.invoices.filter(i => App.live(i) && i.clientId && App.invAgreed(i) > 0.004).forEach(i => {
+      const r = by[i.clientId] = by[i.clientId] || { n: 0, late: 0, billed: 0, due: 0, oldest: 0, delays: [] };
+      const tot = App.invAgreed(i), due = App.invDue(i); r.n++; r.billed += App.usd(tot, i.currency, i); r.due += App.usd(Math.max(0, due), i.currency, i);
+      if (due > 0.004) { const age = App.diff(i.date, t); r.oldest = Math.max(r.oldest, age); if (age > 7) r.late++; }
+      else { let cum = 0, when = i.date; (pays[i.id] || []).slice().sort((a, b) => (a.date || '').localeCompare(b.date || '')).some(p => { cum += +p.amount || 0; when = p.date || when; return cum >= tot - 0.01; }); const d = Math.max(0, App.diff(i.date, when)); r.delays.push(d); if (d > 7) r.late++; }
+    });
+    return Object.entries(by).map(([id, r]) => {
+      const c = App.client(id); if (!c) return null;
+      const avg = r.delays.length ? Math.round(r.delays.reduce((a, b) => a + b, 0) / r.delays.length) : 0;
+      let score = 100 - Math.round(35 * r.late / r.n) - Math.min(40, Math.round(r.oldest / 2)) - Math.round(25 * (r.billed ? r.due / r.billed : 0));
+      score = Math.max(0, Math.min(100, score));
+      const level = score >= 75 ? 'good' : score >= 50 ? 'watch' : 'bad';
+      return { c, ...r, avg, score, level };
+    }).filter(Boolean).sort((a, b) => a.score - b.score);
+  };
+  const LV = { good: ['Bon payeur', 'ok', 'Crédit possible'], watch: ['À surveiller', 'warn', 'Demander un acompte'], bad: ['Risqué', 'bad', 'Payé d\'avance seulement'] };
+  App.aiRiskOf = c => (App.aiRisk().find(x => x.c === c) || null);
+  App.views.airisk = () => {
+    const L = App.aiRisk(), money = App.can('finance'), g = k => L.filter(x => x.level === k);
+    const li = l => l.length ? `<div class="list">${l.slice(0, 20).map(x => `<button class="item" data-act="go" data-v="client" data-id="${x.c.id}"><div class="grow"><b>${esc(App.cname(x.c))}</b><small>${x.n} facture(s) · ${x.late} en retard${x.delays.length ? (x.avg ? ` · paie en ${x.avg} j en moyenne` : ' · paie tout de suite') : ''}${x.due > 0.004 ? ` · doit ${$u(x.due)}` : ''}${x.oldest > 7 ? ` (depuis ${x.oldest} j)` : ''}</small></div><span class="pill ${LV[x.level][1]}">${x.score}/100</span></button>`).join('')}</div>` : '<p class="mut">Aucun.</p>';
+    return {
+      title: 'Risque client', back: 'ai', nav: 'more',
+      html: hero('🚨 Risque client', 'Une note sur 100 pour chaque client, d\'après sa façon de payer : retards, impayés, ancienneté des dettes.') + empty()
+        + card(`⛔ Risqués : payé d'avance seulement (${g('bad').length})`, li(g('bad')))
+        + card(`⚠️ À surveiller : demander un acompte (${g('watch').length})`, li(g('watch')))
+        + card(`✅ Bons payeurs : crédit possible (${g('good').length})`, li(g('good').slice().reverse()))
+        + card('Comment la note est calculée', '<p class="mut" style="margin:0;line-height:1.5">On part de 100. On retire des points pour les factures payées ou encore dues plus de 7 jours après leur date, pour l\'ancienneté de la plus vieille dette et pour la part du total encore impayée. 75 et plus : bon payeur ; 50 à 74 : à surveiller ; moins de 50 : risqué.</p>')
+        + tips([g('bad').length && `Ne faites plus crédit à ${g('bad').map(x => App.cname(x.c)).slice(0, 3).join(', ')}${g('bad').length > 3 ? '…' : ''} : demandez le paiement avant la livraison.`, money && g('bad').length && `${$u(g('bad').reduce((a, x) => a + x.due, 0))} sont dus par les clients risqués : relancez-les en priorité.`, g('good').length && `${g('good').length} client(s) paient bien : vous pouvez leur accorder un crédit court ou une petite remise de fidélité.`])
+    };
+  };
+
+  // ---------- Fidélité et départs: renewals and subscribers at risk ----------
+  const aboInv = i => App.live(i) && (i.type === 'abonnement' || i.type === 'complete');
+  App.aiChurn = () => {
+    const t = App.today(), cur = [App.addDays(t, -29), t], prev = [App.addDays(t, -59), App.addDays(t, -30)];
+    const inR = r => new Set(App.db.invoices.filter(i => aboInv(i) && i.clientId && App.inRange(i.date, r)).map(i => i.clientId));
+    const a = inR(prev), b = inR(cur), kept = [...a].filter(id => b.has(id)).length;
+    const counts = {}; App.db.invoices.filter(aboInv).forEach(i => { counts[i.clientId] = (counts[i.clientId] || 0) + 1; });
+    const owed = {}; App.db.invoices.filter(i => App.live(i) && i.clientId && App.invDue(i) > 0.004 && App.diff(i.date, t) > 7).forEach(i => { owed[i.clientId] = (owed[i.clientId] || 0) + App.usd(App.invDue(i), i.currency, i); });
+    const L = subs();
+    const risk = L.filter(x => x.s.status === 'sursis' || (x.s.status === 'actif' && x.s.left <= 7)).map(x => {
+      const why = []; let pts = 0;
+      if (x.s.status === 'sursis') { pts += 3; why.push('déjà en sursis'); } else { pts += 1; why.push(x.s.left ? `fin dans ${x.s.left} j` : 'fin aujourd\'hui'); }
+      if (owed[x.c.id]) { pts += 2; why.push('a des impayés'); }
+      if ((counts[x.c.id] || 0) <= 1) { pts += 1; why.push('nouvel abonné'); }
+      return { ...x, pts, why };
+    }).sort((p, q) => q.pts - p.pts);
+    const lost = L.filter(x => x.s.status === 'inactif' && App.diff(x.s.gEnd, t) <= 90);
+    return { a: a.size, kept, rate: a.size ? Math.round(kept / a.size * 100) : null, risk, lost, lostV: lost.reduce((s, x) => s + (+x.c.price || 0), 0), activeN: L.filter(x => x.s.status !== 'inactif').length, monthly: L.filter(x => x.s.status !== 'inactif').reduce((s, x) => s + (+x.c.price || 0), 0) };
+  };
+  App.views.aichurn = () => {
+    const C = App.aiChurn(), money = App.can('finance');
+    const lvl = p => p >= 4 ? ['Fort', 'bad'] : p >= 2 ? ['Moyen', 'warn'] : ['Faible', 'ok'];
+    return {
+      title: 'Fidélité et départs', back: 'ai', nav: 'more',
+      html: hero('🔄 Fidélité et départs', 'L\'abonnement est votre revenu régulier : chaque abonné gardé compte.')
+        + card('Vue d\'ensemble', row('Abonnés actifs ou en sursis', C.activeN) + (money ? row('Revenu mensuel des abonnements', $u(C.monthly)) : '') + row('Taux de renouvellement (30 derniers jours)', C.rate === null ? '—' : C.rate + ' %', C.rate === null ? '' : `<span class="pill ${C.rate >= 80 ? 'ok' : C.rate >= 60 ? 'warn' : 'bad'}">${C.kept}/${C.a}</span>`) + row('Abonnés perdus (90 derniers jours)', C.lost.length) + (money && C.lost.length ? row('Revenu perdu par mois', $u(C.lostV)) : ''))
+        + card(`🎯 Risquent de partir (${C.risk.length})`, C.risk.length ? `<div class="list">${C.risk.slice(0, 20).map(x => `<button class="item" data-act="go" data-v="client" data-id="${x.c.id}"><div class="grow"><b>${esc(App.cname(x.c))}</b><small>${x.why.join(' · ')}</small></div><span class="pill ${lvl(x.pts)[1]}">${lvl(x.pts)[0]}</span></button>`).join('')}</div>` : '<p class="mut">Aucun abonné à risque cette semaine. 👍</p>')
+        + card(`👋 Partis récemment (${C.lost.length})`, C.lost.length ? `<div class="list">${C.lost.slice(0, 15).map(x => `<button class="item" data-act="go" data-v="client" data-id="${x.c.id}"><div class="grow"><b>${esc(App.cname(x.c))}</b><small>Coupé le ${App.fdate(x.s.gEnd)}${money && x.c.price ? ' · ' + $u(+x.c.price) + ' / mois' : ''}</small></div><span class="mut">›</span></button>`).join('')}</div>` : '<p class="mut">Aucun départ ces 90 derniers jours.</p>')
+        + tips([C.risk.filter(x => x.pts >= 4).length && `Appelez d'abord les ${C.risk.filter(x => x.pts >= 4).length} abonné(s) au risque fort : un appel convainc mieux qu'un message.`, C.rate !== null && C.rate < 80 && `Votre taux de renouvellement est de ${C.rate} % : envoyez le rappel 3 jours avant la fin, pas le jour même.`, C.lost.length && `Proposez une offre de retour aux ${C.lost.length} abonné(s) partis${money && C.lostV ? ` : c'est ${$u(C.lostV)} par mois à récupérer` : ''}.`])
+    };
+  };
+
+  // ---------- Briefing du matin: today's to-do list from every assistant ----------
+  App.aiMorning = () => {
+    const t = App.today(), money = App.can('finance'), items = [];
+    const S = App.aiSubs(), end0 = S.soon.filter(x => x.s.left === 0), soon3 = S.soon.filter(x => x.s.left > 0 && x.s.left <= 3);
+    if (end0.length || S.grace.length || soon3.length) items.push({ ic: '📡', t: 'Relancer les abonnés', d: [end0.length && `${end0.length} finit aujourd'hui`, soon3.length && `${soon3.length} dans 3 jours`, S.grace.length && `${S.grace.length} en sursis`].filter(Boolean).join(' · '), v: App.canView('relances') ? 'relances' : 'aisubs', w: 3 });
+    const dl = (App.db.deliveries || []).filter(d => d.status !== 'done' && (d.date || t) <= t), late = dl.filter(d => (d.date || t) < t);
+    if (dl.length) items.push({ ic: '🚚', t: 'Livraisons à faire', d: `${dl.length} pour aujourd'hui${late.length ? `, dont ${late.length} en retard` : ''}`, v: 'livraisons', w: late.length ? 3 : 2 });
+    if (money) { const up = unpaid(), old = up.filter(x => x.age > 30); if (up.length) items.push({ ic: '💰', t: 'Encaisser les impayés', d: `${$u(up.reduce((a, x) => a + x.due, 0))} sur ${up.length} facture(s)${old.length ? `, ${old.length} de plus de 30 jours` : ''}`, v: App.canView('impayes') ? 'impayes' : 'aifin', w: old.length ? 3 : 2 }); }
+    const st = App.aiStock().filter(x => x.need > 0 && (x.days <= 14 || x.q <= (x.p.min || 0)));
+    if (st.length) items.push({ ic: '📦', t: 'Commander du stock', d: st.slice(0, 3).map(x => x.p.name).join(', ') + (st.length > 3 ? ` et ${st.length - 3} autre(s)` : ''), v: 'aistock', w: st.some(x => x.days <= 3 || x.q <= 0) ? 3 : 1 });
+    const ch = App.aiChurn().risk.filter(x => x.pts >= 4);
+    if (ch.length) items.push({ ic: '🔄', t: 'Appeler les abonnés qui risquent de partir', d: ch.slice(0, 3).map(x => App.cname(x.c)).join(', '), v: 'aichurn', w: 2 });
+    if (money) { const D = App.aiDups(); if (D.length) items.push({ ic: '🔁', t: 'Vérifier des paiements en double', d: `${D.length} groupe(s) suspect(s)`, v: 'aidup', w: 2 }); }
+    items.sort((a, b) => b.w - a.w);
+    let yest = null;
+    if (money) { const y = App.addDays(t, -1), ca = fin([y, y]).ca, avg = fin([App.addDays(t, -30), y]).ca / 30; yest = { ca, avg }; }
+    return { items, yest };
+  };
+  App.views.aimorning = () => {
+    const M = App.aiMorning(), h = new Date().getHours(), hi = h < 12 ? 'Bonjour' : h < 18 ? 'Bon après-midi' : 'Bonsoir', who = App.user && App.user.name ? ', ' + App.user.name : '';
+    return {
+      title: 'Briefing du matin', back: 'ai', nav: 'more',
+      html: hero(`☀️ ${hi}${esc(who)}`, `${App.fdate(App.today())} · ${M.items.length ? `${M.items.length} chose(s) à faire aujourd'hui, la plus urgente en premier.` : 'Rien d\'urgent aujourd\'hui.'}`)
+        + (M.items.length ? M.items.map((x, k) => `<button class="card item" data-act="go" data-v="${x.v}" style="width:100%;text-align:left;margin-bottom:10px;display:flex;gap:12px;align-items:center"><span style="font-size:26px">${x.ic}</span><div class="grow"><b>${k + 1}. ${esc(x.t)}</b><small style="display:block" class="mut">${esc(x.d)}</small></div>${x.w >= 3 ? '<span class="pill bad">Urgent</span>' : '<span class="mut">›</span>'}</button>`).join('') : card('🎉 Tout est à jour', '<p class="mut">Pas de relance, de livraison, d\'impayé ni de rupture de stock à traiter. Bonne journée !</p>'))
+        + (M.yest ? card('Hier', row('Ventes d\'hier', $u(M.yest.ca), M.yest.avg > 0.004 ? trend(M.yest.ca, M.yest.avg) : '') + row('Moyenne par jour (30 jours)', $u(M.yest.avg))) : '')
+    };
+  };
 })();
