@@ -3,7 +3,7 @@ const { chromium, devices } = require('playwright'); let f = 0; const ok = (n, c
 (async () => { const b = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined }); const ctx = await b.newContext({ ...devices['Pixel 5'] }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
   await p.goto(BASE + '/index.html'); await p.waitForTimeout(500); await p.click('[data-lk=skip]').catch(() => {});
   // empty data: every screen opens without error
-  for (const v of ['ai', 'aifin', 'aicom', 'aiexp', 'aiprofit', 'airep']) { await p.evaluate(v => App.go(v), v); await p.waitForTimeout(150); ok(`${v} opens with no data`, (await p.textContent('#view')).length > 20); }
+  for (const v of ['ai', 'aifin', 'aicom', 'aiexp', 'aiprofit', 'airep', 'aiask', 'aisubs', 'aistock', 'aidup', 'aiforecast']) { await p.evaluate(v => App.go(v), v); await p.waitForTimeout(150); ok(`${v} opens with no data`, (await p.textContent('#view')).length > 20); }
   await p.evaluate(() => {
     const t = App.today(), old = App.addDays(t, -120);
     App.db.clients.push({ id: 'a1', type: 'gere', name: 'Alpha SARL', code: 'CL-A1', phone: '0811' }, { id: 'a2', type: 'gere', name: 'Beta Kin', code: 'CL-A2' });
@@ -13,7 +13,7 @@ const { chromium, devices } = require('playwright'); let f = 0; const ok = (n, c
   await p.evaluate(() => App.go('more')); await p.waitForTimeout(200);
   ok('Plus menu shows CISPOL AI', /CISPOL AI/.test(await p.textContent('#view')) && !!(await p.$('[data-v=ai]')));
   await p.click('[data-v=ai]'); await p.waitForTimeout(200);
-  ok('hub lists the 5 assistants', (await p.$$('#view [data-act=go][data-v^=ai]')).length === 5);
+  ok('hub lists the 10 assistants', (await p.$$('#view [data-act=go][data-v^=ai]')).length === 10);
   await p.evaluate(() => App.go('aifin')); await p.waitForTimeout(150); let t = await p.textContent('#view');
   ok('financier: CA, impayé of Beta, old invoice tip', /1[\s ]?220/.test(t) && /Beta Kin/.test(t) && /plus de 30 jours/.test(t), t.slice(0, 200));
   await p.evaluate(() => App.go('aicom')); await p.waitForTimeout(150); t = await p.textContent('#view');
@@ -25,5 +25,39 @@ const { chromium, devices } = require('playwright'); let f = 0; const ok = (n, c
   const rep = await p.evaluate(() => App.aiReport());
   ok('rapport: text with CA, net, unpaid', /Chiffre d'affaires : 1[\s ]?220/.test(rep) && /Bénéfice net/.test(rep) && /Reste à encaisser : 100/.test(rep), rep);
   // seller profile sees the hub but only the commercial assistant
-  ok('roles: seller sees ai + aicom only', await p.evaluate(() => { const v = App.ROLES.vendeur.views; return v.includes('ai') && v.includes('aicom') && !v.includes('aifin'); }));
+  ok('roles: seller sees ai, aicom, aiask, aisubs, aistock but not finance', await p.evaluate(() => { const v = App.ROLES.vendeur.views; return ['ai', 'aicom', 'aiask', 'aisubs', 'aistock'].every(x => v.includes(x)) && !v.includes('aifin') && !v.includes('aidup'); }));
+  // offline additions: subscriptions, stock, duplicates, forecast, questions
+  await p.evaluate(() => { const t = App.today();
+    App.db.clients.push({ id: 's1', type: 'gere', name: 'Gamma Soon', start: App.addDays(t, -27), days: 30, price: 50 }, { id: 's2', type: 'gere', name: 'Delta Off', start: App.addDays(t, -90), days: 30, price: 50 });
+    App.db.products.push({ id: 'p1', name: 'Kit Mini', cat: 'Kits', qty: 2, min: 1, cost: 300, price: 400 }, { id: 'p2', name: 'Antenne Vieille', cat: 'Accessoires', qty: 5, min: 0, cost: 40, price: 60 });
+    const inv = App.createInvoice({ type: 'materiel', clientId: 'a1', currency: 'USD', payMode: 'Cash', lines: [{ pid: 'p1', desc: 'Kit Mini', qty: 9, price: 400, cost: 300 }] }, 0);
+    App.db.payments.push({ id: 'd1', date: t, clientId: 'a1', invoiceId: inv.id, amount: 500, currency: 'USD', mode: 'Cash' }, { id: 'd2', date: t, clientId: 'a1', invoiceId: inv.id, amount: 500, currency: 'USD', mode: 'Cash' }); App.save(); });
+  await p.evaluate(() => App.go('aisubs')); await p.waitForTimeout(150); t = await p.textContent('#view');
+  ok('abonnements: Gamma expires soon, Delta cut', /Gamma Soon/.test(t) && /Delta Off/.test(t) && /Expirent dans les 7 jours \(1\)/.test(t), t.slice(0, 300));
+  await p.evaluate(() => App.go('aistock')); await p.waitForTimeout(150); t = await p.textContent('#view');
+  ok('stock: Kit Mini to order, Antenne dormant', /À commander \(1\)/.test(t) && /Kit Mini/.test(t) && /Stock dormant \(1\)/.test(t) && /Antenne Vieille/.test(t), t.slice(0, 400));
+  await p.evaluate(() => App.go('aidup')); await p.waitForTimeout(150); t = await p.textContent('#view');
+  ok('doublons: the two 500 payments are flagged', /Alpha SARL/.test(t) && (t.match(/500/g) || []).length >= 2 && !/Aucun doublon/.test(t));
+  await p.evaluate(() => App.go('aiforecast')); await p.waitForTimeout(150); t = await p.textContent('#view');
+  ok('prévisions: estimation and renewals', /Estimation fin de mois/.test(t) && /Renouvellements attendus/.test(t));
+  const A = q => p.evaluate(q => { const a = App.aiAnswer(q); return typeof a === 'object' ? a.t + ' ' + a.links.map(x => x[2]).join(' ') : a; }, q);
+  ok('question: CA du mois', /Chiffre d'affaires ce mois/.test(await A("Combien j'ai vendu ce mois ?")));
+  ok('question: dépenses', /350/.test(await A('Dépenses du mois')));
+  ok('question: qui me doit', /Beta Kin/.test(await A("Qui me doit de l'argent ?")));
+  ok('question: abonnements', /Gamma Soon/.test(await A('Quels abonnements expirent ?')));
+  ok('question: stock', /Kit Mini/.test(await A('Quoi commander ?')));
+  ok('question: doublons', /1 groupe/.test(await A('Paiements en double ?')));
+  ok('question: client search by name / phone', /Alpha SARL/.test(await A('cherche alpha')) && /Alpha SARL/.test(await A('cherche 0811')));
+  ok('question: aide and unknown', /Exemples/.test(await A('aide')) && /pas compris/.test(await A('xyz blabla')));
+  await p.evaluate(() => App.go('aiask')); await p.waitForTimeout(150);
+  await p.fill('#ai_q', 'Bénéfice du mois'); await p.click('[data-act=ai_send]:not([data-q])'); await p.waitForTimeout(250); t = await p.textContent('#view');
+  ok('chat: answer shown under the question', /Bénéfice du mois/.test(t) && /Bénéfice net ce mois/.test(t));
+  await p.click('[data-act=ai_send][data-q]'); await p.waitForTimeout(250);
+  ok('chat: suggestion chip answers', /Chiffre d'affaires ce mois/.test(await p.textContent('#view')));
+  await p.evaluate(() => { delete window.SpeechRecognition; delete window.webkitSpeechRecognition; }); await p.click('[data-act=ai_mic]'); await p.waitForTimeout(200);
+  ok('micro: message when voice is unavailable', /reconnaissance vocale/.test(await p.textContent('body')));
+  await p.evaluate(() => { window.SpeechRecognition = function () { this.start = () => setTimeout(() => this.onresult({ results: [[{ transcript: 'quoi commander' }]] }), 30); }; }); await p.click('[data-act=ai_mic]'); await p.waitForTimeout(300);
+  ok('micro: spoken question is answered', /quoi commander/.test(await p.textContent('#view')) && /À commander : Kit Mini/.test(await p.textContent('#view')));
+  const sellerFin = await p.evaluate(() => { const c = App.can; App.can = k => k === 'finance' ? false : c(k); const a = App.aiAnswer('bénéfice du mois'); App.can = c; return a; });
+  ok('question: finance hidden without the right', /pas accès/.test(sellerFin));
   ok('no page errors', errs.length === 0, errs.join('|')); await b.close(); process.exit(f ? 1 : 0) })();

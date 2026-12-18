@@ -8,7 +8,12 @@
     ['aicom', '🤝', 'Assistant commercial', 'Meilleurs clients, clients à relancer, produits phares'],
     ['aiexp', '💸', 'Analyse des dépenses', 'Où part l\'argent, hausses, poids des dépenses'],
     ['aiprofit', '📈', 'Analyse des bénéfices', 'Marge par produit, ventes à perte, marge du mois'],
-    ['airep', '📝', 'Rapports intelligents', 'Résumé du mois rédigé, prêt à envoyer']
+    ['airep', '📝', 'Rapports intelligents', 'Résumé du mois rédigé, prêt à envoyer'],
+    ['aiask', '🗣️', 'Assistant questions', 'Posez une question, à l\'écrit ou à la voix'],
+    ['aisubs', '📡', 'Abonnements et alertes', 'Échéances proches, sursis, abonnés coupés'],
+    ['aistock', '📦', 'Stock intelligent', 'Jours de stock restants, quoi commander, stock dormant'],
+    ['aidup', '🔁', 'Paiements en double', 'Paiements saisis deux fois à vérifier'],
+    ['aiforecast', '🔮', 'Prévisions', 'Fin du mois, renouvellements, encaissements attendus']
   ];
   const $u = n => App.fmt(Math.round(n * 100) / 100, 'USD');
   const pct = (a, b) => b > 0.004 ? Math.round(a / b * 100) : 0;
@@ -161,4 +166,129 @@
         + `<div class="bar"><button class="btn" data-act="copy" data-t="${esc(txt)}">📋 Copier</button><a class="btn sec" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener" style="text-decoration:none">💬 WhatsApp</a>${App.canView('rapportmois') ? '<button class="btn sec" data-act="go" data-v="rapportmois">📑 Rapport mensuel détaillé</button>' : ''}</div>`
     };
   };
+  // ---------- Abonnements et alertes d'expiration ----------
+  const subs = () => App.db.clients.map(c => ({ c, s: App.sub(c) })).filter(x => x.s);
+  App.aiSubs = () => { const l = subs(); return { soon: l.filter(x => x.s.status === 'actif' && x.s.left <= 7).sort((a, b) => a.s.left - b.s.left), grace: l.filter(x => x.s.status === 'sursis'), off: l.filter(x => x.s.status === 'inactif'), active: l.filter(x => x.s.status === 'actif') }; };
+  App.views.aisubs = () => {
+    const S = App.aiSubs(), li = (l, f) => l.length ? `<div class="list">${l.slice(0, 15).map(x => `<button class="item" data-act="go" data-v="client" data-id="${x.c.id}"><div class="grow"><b>${esc(App.cname(x.c))}</b><small>${f(x)}</small></div>${App.pill(x.s.status)}</button>`).join('')}</div>` : '<p class="mut">Aucun.</p>';
+    return {
+      title: 'Abonnements et alertes', back: 'ai', nav: 'more',
+      html: hero('📡 Abonnements et alertes', `${S.active.length} abonnement(s) actif(s) sur ${subs().length}.`)
+        + card(`⏰ Expirent dans les 7 jours (${S.soon.length})`, li(S.soon, x => x.s.left ? `Fin le ${App.fdate(x.s.end)} · dans ${x.s.left} j` : `Fin aujourd'hui (${App.fdate(x.s.end)})`))
+        + card(`⚠️ En sursis (${S.grace.length})`, li(S.grace, x => `Coupure le ${App.fdate(x.s.gEnd)}`))
+        + card(`⛔ Coupés / inactifs (${S.off.length})`, li(S.off, x => `Depuis le ${App.fdate(x.s.gEnd)}`))
+        + tips([S.soon.length && `Prévenez les ${S.soon.length} abonné(s) dont l'abonnement finit cette semaine : « Relances du jour » prépare les messages.`, S.grace.length && `${S.grace.length} abonné(s) en sursis : sans paiement, ils seront coupés.`, S.off.length && `${S.off.length} ancien(s) abonné(s) coupé(s) : une offre de retour peut les faire revenir.`])
+    };
+  };
+
+  // ---------- Gestion intelligente du stock ----------
+  App.aiStock = () => {
+    const r = last(90), sold = {};
+    live(r).forEach(i => i.lines.forEach(l => { if (l.pid) sold[l.pid] = (sold[l.pid] || 0) + (+l.qty || 0); }));
+    const lastSale = {}; App.db.invoices.filter(App.live).forEach(i => i.lines.forEach(l => { if (l.pid && (!lastSale[l.pid] || i.date > lastSale[l.pid])) lastSale[l.pid] = i.date; }));
+    return App.db.products.filter(App.tracked).map(p => {
+      const q = +p.qty || 0, perDay = (sold[p.id] || 0) / 90, days = perDay > 0 ? Math.floor(q / perDay) : Infinity, need = Math.max(0, Math.ceil(perDay * 30 - q), q <= (p.min || 0) && !perDay ? Math.max(1, (p.min || 0) - q + 1) : 0);
+      return { p, q, sold: sold[p.id] || 0, perDay, days, need, last: lastSale[p.id] || '', value: q * (+p.cost || 0) };
+    });
+  };
+  App.views.aistock = () => {
+    const L = App.aiStock(), urgent = L.filter(x => x.need > 0 && (x.days <= 14 || x.q <= (x.p.min || 0))).sort((a, b) => a.days - b.days), dormant = L.filter(x => x.q > 0 && !x.sold).sort((a, b) => b.value - a.value), costs = App.can('costs');
+    const dz = x => x.days === Infinity ? 'pas de vente' : x.days <= 0 ? '<b class="bad">épuisé</b>' : `${x.days} j de stock`;
+    return {
+      title: 'Stock intelligent', back: 'ai', nav: 'more',
+      html: hero('📦 Stock intelligent', 'Calculé sur les ventes des 90 derniers jours.')
+        + card(`🛒 À commander (${urgent.length})`, urgent.length ? urgent.map(x => row(esc(x.p.name) + ` <small class="mut">reste ${App.nf(x.q, 0)} · ${dz(x)}</small>`, `+${App.nf(x.need, 0)}`)).join('') + '<p class="mut" style="margin-top:6px">Quantité conseillée pour tenir 30 jours au rythme actuel.</p>' : '<p class="mut">Rien d\'urgent à commander. 👍</p>')
+        + card('📊 Rythme des ventes', L.filter(x => x.sold).sort((a, b) => b.perDay - a.perDay).slice(0, 8).map(x => row(esc(x.p.name), `${App.nf(x.sold, 0)} en 90 j`, `<small class="mut">${dz(x)}</small>`)).join('') || '<p class="mut">Aucune vente de produit suivi en stock sur 90 jours.</p>')
+        + card(`💤 Stock dormant (${dormant.length})`, dormant.length ? dormant.slice(0, 8).map(x => row(esc(x.p.name) + ` <small class="mut">${App.nf(x.q, 0)} en stock${x.last ? ' · dernière vente ' + App.fdate(x.last) : ' · jamais vendu'}</small>`, costs ? $u(x.value) : '')).join('') : '<p class="mut">Tout le stock se vend.</p>')
+        + tips([urgent.length && `${urgent.length} produit(s) risquent la rupture : passez par « À commander » pour préparer le bon de commande.`, dormant.length && costs && `${$u(dormant.reduce((a, x) => a + x.value, 0))} immobilisés dans du stock qui ne s'est pas vendu depuis 90 jours : pensez à une promotion.`])
+    };
+  };
+
+  // ---------- Paiements en double ----------
+  App.aiDups = () => {
+    const g = {}, out = [];
+    App.db.payments.forEach(p => { const k = [p.invoiceId || '', p.clientId || '', Math.round(+p.amount * 100), p.currency].join('|'); (g[k] = g[k] || []).push(p); });
+    Object.values(g).forEach(l => { if (l.length < 2) return; l.sort((a, b) => (a.date || '').localeCompare(b.date || '')); for (let k = 1; k < l.length; k++) if (App.diff(l[k - 1].date, l[k].date) <= 2) { const last = out[out.length - 1]; if (last && last.includes(l[k - 1])) last.push(l[k]); else out.push([l[k - 1], l[k]]); } });
+    const byRef = {}; App.db.payments.filter(p => (p.ref || '').trim().length >= 4 && !/^livraison$/i.test(p.ref)).forEach(p => { const k = p.ref.trim().toLowerCase() + '|' + (p.mode || ''); (byRef[k] = byRef[k] || []).push(p); });
+    Object.values(byRef).forEach(l => { if (l.length > 1 && !out.some(gr => l.every(p => gr.includes(p)))) out.push(l); });
+    return out;
+  };
+  App.views.aidup = () => {
+    const D = App.aiDups();
+    return {
+      title: 'Paiements en double', back: 'ai', nav: 'more',
+      html: hero('🔁 Paiements en double', 'Même montant pour la même facture à moins de 2 jours d\'écart, ou même référence de transaction.')
+        + (D.length ? D.map(gr => { const i = App.invoice(gr[0].invoiceId), c = App.client(gr[0].clientId || (i && i.clientId)); return card(`⚠️ ${esc(App.cname(c))}${i ? ' · ' + esc(i.number) : ''}`, gr.map(p => row(`${App.fdate(p.date)} · ${esc(p.mode || '')}${p.ref ? ' · réf. ' + esc(p.ref) : ''}`, App.fmt(p.amount, p.currency))).join('') + (i ? `<div class="bar" style="margin-top:6px"><button class="btn sm sec" data-act="go" data-v="invoice" data-id="${i.id}">Voir la facture</button></div>` : '')); }).join('')
+          + tips(['Vérifiez chaque groupe : si le client n\'a payé qu\'une fois, supprimez le paiement en trop depuis la facture.']) : card('✅ Aucun doublon', '<p class="mut">Aucun paiement suspect trouvé.</p>'))
+    };
+  };
+
+  // ---------- Prévisions simples ----------
+  App.aiForecast = () => {
+    const r0 = month(0), t = App.today(), day = +t.slice(8), dim = +r0[1].slice(8), mtd = fin([r0[0], t]).ca;
+    const avg3 = [1, 2, 3].map(k => fin(month(k)).ca).reduce((a, b) => a + b, 0) / 3;
+    const proj = day > 0 ? mtd / day * dim : 0;
+    const ren = subs().filter(x => App.diff(t, x.s.end) >= 0 && App.diff(t, x.s.end) <= 30), renV = ren.reduce((a, x) => a + (+x.c.price || 0), 0);
+    const due = unpaid().reduce((a, x) => a + x.due, 0), expAvg = [1, 2, 3].map(k => fin(month(k)).exp).reduce((a, b) => a + b, 0) / 3;
+    return { mtd, proj, avg3, ren, renV, due, expAvg, day, dim };
+  };
+  App.views.aiforecast = () => {
+    const F = App.aiForecast();
+    return {
+      title: 'Prévisions', back: 'ai', nav: 'more',
+      html: hero('🔮 Prévisions simples', 'Estimations faites à partir de votre rythme actuel : ce ne sont pas des certitudes.') + empty()
+        + card('Fin du mois', row(`Ventes à ce jour (${F.day}/${F.dim})`, $u(F.mtd)) + row('Estimation fin de mois', $u(F.proj), F.avg3 > 0 ? trend(F.proj, F.avg3) : '') + row('Moyenne des 3 derniers mois', $u(F.avg3)) + row('Dépenses habituelles (moyenne)', $u(F.expAvg)))
+        + card('30 prochains jours', row('Renouvellements attendus', F.ren.length) + row('Valeur des renouvellements', $u(F.renV)) + row('Impayés à récupérer', $u(F.due)))
+        + tips([F.avg3 > 0 && F.proj < F.avg3 * 0.85 && `Au rythme actuel, le mois finirait ${100 - pct(F.proj, F.avg3)} % sous votre moyenne : relancez les ventes.`, F.avg3 > 0 && F.proj > F.avg3 * 1.15 && `Bon rythme : le mois pourrait finir ${pct(F.proj, F.avg3) - 100} % au-dessus de la moyenne.`, F.ren.length && `${F.ren.length} renouvellement(s) dans 30 jours : relancez-les à temps pour encaisser ${$u(F.renV)}.`])
+    };
+  };
+
+  // ---------- Assistant questions (local, written or spoken) ----------
+  const norm = x => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[’']/g, ' ');
+  const chat = [];
+  const period = q => /aujourd|du jour|ce jour/.test(q) ? ['day', "aujourd'hui"] : /semaine/.test(q) ? ['week', 'cette semaine'] : /mois (dernier|passe|precedent)/.test(q) ? ['last', 'le mois dernier'] : /annee|\ban\b/.test(q) ? ['year', 'cette année'] : ['month', 'ce mois'];
+  const rangeOf = k => k === 'last' ? month(1) : App.range(k);
+  const GO = [['facture', 'invoices'], ['client', 'clients'], ['stock', 'stock'], ['depense', 'expenses'], ['relance', 'relances'], ['abonnement', 'subs'], ['livraison', 'livraisons'], ['rapport', 'reports'], ['parametre', 'settings'], ['finance', 'finance'], ['caisse', 'daily']];
+  App.aiAnswer = raw => {
+    const q = norm(raw).trim(), money = App.can('finance'), noFin = 'Votre profil n\'a pas accès aux chiffres financiers.';
+    if (!q) return 'Posez votre question.';
+    const nav = q.match(/^(ouvre|ouvrir|va a|aller a|affiche|montre)\s+(les |la |le |l )?(.*)$/);
+    if (nav) { const hit = GO.find(([k]) => nav[3].includes(k)); if (hit && App.canView(hit[1])) { setTimeout(() => App.go(hit[1]), 400); return `J'ouvre ${hit[1] === 'subs' ? 'les abonnements' : '« ' + nav[3] + ' »'}.`; } }
+    if (/^(aide|help|que sais|quoi demander|exemple)/.test(q)) return 'Exemples : « Combien j\'ai vendu ce mois ? », « Bénéfice du mois dernier », « Dépenses de la semaine », « Qui me doit de l\'argent ? », « Abonnements qui expirent », « Quoi commander ? », « Paiements en double », « Prévision fin du mois », « Cherche Marie », « Rapport du mois », « Ouvre les factures ».';
+    const find = q.match(/(cherche|trouve|recherche|client|numero de)\s+(.{2,})$/);
+    if (find && !/(meilleur|qui|combien)/.test(q)) {
+      const k = norm(find[2]).replace(/^(le |la |les |client )/, '').trim(), d = k.replace(/\D/g, '');
+      const res = App.db.clients.filter(c => norm(App.cname(c) + ' ' + (c.code || '')).includes(k) || (d.length >= 4 && String(c.phone || '').replace(/\D/g, '').includes(d))).slice(0, 5);
+      return res.length ? { t: `${res.length} client(s) trouvé(s) :`, links: res.map(c => ['client', c.id, App.cname(c) + (c.phone ? ' · ' + c.phone : '') + (c.code ? ' · ' + c.code : '')]) } : `Aucun client ne correspond à « ${find[2]} ».`;
+    }
+    if (/benefice|profit|gagne|marge/.test(q)) { if (!money) return noFin; const [k, l] = period(q), f = fin(rangeOf(k)); return `Bénéfice net ${l} : ${$u(f.net)} (chiffre d'affaires ${$u(f.ca)}, marge brute ${$u(f.margin)}, dépenses ${$u(f.exp)}).`; }
+    if (/depense|sorti|charges/.test(q)) { if (!money) return noFin; const [k, l] = period(q), r = rangeOf(k), c = expCats(r), tot = Object.values(c).reduce((a, b) => a + b, 0), top = Object.entries(c).sort((a, b) => b[1] - a[1])[0]; return `Dépenses ${l} : ${$u(tot)}${top ? `, surtout « ${top[0]} » (${$u(top[1])})` : ''}.`; }
+    if (/doit|impaye|encaisser|dette|credit/.test(q)) { if (!money) return noFin; const up = unpaid(); return up.length ? { t: `Reste à encaisser : ${$u(up.reduce((a, x) => a + x.due, 0))} sur ${up.length} facture(s). Les plus anciennes :`, links: up.slice(0, 5).map(x => ['invoice', x.i.id, `${App.cname(App.client(x.i.clientId))} · ${x.i.number} · ${$u(x.due)} · ${x.age} j`]) } : 'Personne ne vous doit d\'argent. 👍'; }
+    if (/vend|chiffre|recette|\bca\b|vente/.test(q)) { if (!money) return noFin; const [k, l] = period(q), f = fin(rangeOf(k)); return `Chiffre d'affaires ${l} : ${$u(f.ca)} sur ${f.inv.length} facture(s).`; }
+    if (/abonn|expir|renouvel|sursis|coupe/.test(q)) { const S = App.aiSubs(); return { t: `${S.soon.length} abonnement(s) expirent dans 7 jours, ${S.grace.length} en sursis, ${S.off.length} coupé(s).`, links: S.soon.concat(S.grace).slice(0, 6).map(x => ['client', x.c.id, `${App.cname(x.c)} · fin ${App.fdate(x.s.end)}`]) }; }
+    if (/stock|commander|rupture|reapprovision/.test(q)) { const L = App.aiStock().filter(x => x.need > 0 && (x.days <= 14 || x.q <= (x.p.min || 0))); return L.length ? `À commander : ${L.slice(0, 6).map(x => `${x.p.name} (+${App.nf(x.need, 0)})`).join(', ')}.` : 'Rien d\'urgent à commander.'; }
+    if (/double|doublon/.test(q)) { if (!money) return noFin; const D = App.aiDups(); return D.length ? `${D.length} groupe(s) de paiements à vérifier : ouvrez « Paiements en double ».` : 'Aucun paiement en double trouvé.'; }
+    if (/prevision|prevoir|fin du mois|estimation/.test(q)) { if (!money) return noFin; const F = App.aiForecast(); return `Estimation fin de mois : ${$u(F.proj)} (moyenne habituelle ${$u(F.avg3)}). ${F.ren.length} renouvellement(s) attendus dans 30 jours (${$u(F.renV)}).`; }
+    if (/meilleur client|top client/.test(q)) { if (!money) return noFin; const b = byClient(last(90))[0]; return b ? `Votre meilleur client sur 90 jours : ${App.cname(b.c)} (${$u(b.v)}).` : 'Pas encore de ventes sur 90 jours.'; }
+    if (/rapport|resume|bilan/.test(q)) { if (!money) return noFin; return App.aiReport(); }
+    if (/bonjour|salut|bonsoir/.test(q)) return 'Bonjour ! Demandez-moi par exemple « Combien j\'ai vendu ce mois ? » ou dites « aide ».';
+    return 'Je n\'ai pas compris. Dites « aide » pour voir les questions possibles.';
+  };
+  const bubble = m => { if (typeof m.a === 'object') return `<div class="card" style="margin:6px 0 6px 0;max-width:92%">${esc(m.a.t)}<div class="list" style="margin-top:6px">${m.a.links.map(([v, id, l]) => `<button class="item" data-act="go" data-v="${v}" data-id="${id}"><div class="grow"><b>${esc(l)}</b></div><span class="mut">›</span></button>`).join('')}</div></div>`; return `<div class="card" style="margin:6px 0;max-width:92%;white-space:pre-wrap">${esc(m.a)}</div>`; };
+  App.views.aiask = () => ({
+    title: 'Assistant questions', back: 'ai', nav: 'more',
+    html: hero('🗣️ Assistant questions', 'Écrivez ou dites votre question. Tout est calculé sur votre appareil, hors connexion.')
+      + `<div id="ai_chat">${chat.length ? chat.map(m => `<div style="text-align:right"><span class="pill blue" style="display:inline-block;margin:8px 0 2px;white-space:normal;text-align:left">${esc(m.q)}</span></div>${bubble(m)}`).join('') : '<p class="mut">Dites « aide » pour voir des exemples.</p>'}</div>
+       <form id="ai_form" class="bar" style="margin-top:10px" onsubmit="return false"><input id="ai_q" class="inp" style="flex:1;min-width:0" placeholder="Ex. : Combien j'ai vendu ce mois ?" autocomplete="off"><button type="button" class="btn sec" data-act="ai_mic" title="Parler">🎤</button><button type="submit" class="btn" data-act="ai_send">Envoyer</button></form>
+       <div class="chips" style="flex-wrap:wrap;overflow:visible;margin-top:8px">${['Combien j\'ai vendu ce mois ?', 'Qui me doit de l\'argent ?', 'Abonnements qui expirent', 'Quoi commander ?', 'Prévision fin du mois'].map(x => `<button class="chip" data-act="ai_send" data-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>`
+  });
+  const ask = (q, spoken) => { q = String(q || '').trim(); if (!q) return; const a = App.aiAnswer(q); chat.push({ q, a }); if (chat.length > 30) chat.shift(); App.refresh(); setTimeout(() => { const e = document.getElementById('ai_q'); if (e) { e.scrollIntoView({ block: 'center' }); e.focus(); } }, 60);
+    if (spoken && window.speechSynthesis && window.SpeechSynthesisUtterance) { try { const u = new SpeechSynthesisUtterance(typeof a === 'object' ? a.t : a); u.lang = 'fr-FR'; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {} } };
+  App.actions.ai_send = d => { const e = document.getElementById('ai_q'); ask(d.q || (e && e.value)); };
+  App.actions.ai_mic = () => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return App.toast('La reconnaissance vocale n\'est pas disponible sur ce navigateur');
+    try { const r = new SR(); r.lang = 'fr-FR'; r.interimResults = false; r.maxAlternatives = 1; App.toast('🎤 Parlez…');
+      r.onresult = ev => ask(ev.results[0][0].transcript, true); r.onerror = ev => App.toast(ev.error === 'network' ? 'Commande vocale : connexion nécessaire sur ce téléphone' : ev.error === 'not-allowed' ? 'Autorisez le micro pour l\'application' : 'Je n\'ai pas entendu, réessayez'); r.start(); } catch (e) { App.toast('Micro indisponible'); }
+  };
+  document.addEventListener('submit', e => { if (e.target && e.target.id === 'ai_form') { e.preventDefault(); App.actions.ai_send({}); } }, true);
 })();
