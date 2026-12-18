@@ -287,7 +287,7 @@
        <form id="ai_form" class="bar" style="margin-top:10px" onsubmit="return false"><input id="ai_q" class="inp" style="flex:1;min-width:0" placeholder="Ex. : Combien j'ai vendu ce mois ?" autocomplete="off"><button type="button" class="btn sec" data-act="ai_mic" title="Parler">🎤</button><button type="submit" class="btn" data-act="ai_send">Envoyer</button></form>
        <div class="chips" style="flex-wrap:wrap;overflow:visible;margin-top:8px">${['Combien j\'ai vendu ce mois ?', 'Qui me doit de l\'argent ?', 'Abonnements qui expirent', 'Quoi commander ?', 'Prévision fin du mois'].map(x => `<button class="chip" data-act="ai_send" data-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>`
   });
-  const ask = (q, spoken) => { q = String(q || '').trim(); if (!q) return; const a = App.aiAnswer(q); chat.push({ q, a }); if (chat.length > 30) chat.shift(); App.refresh(); setTimeout(() => { const e = document.getElementById('ai_q'); if (e) { e.scrollIntoView({ block: 'center' }); e.focus(); } }, 60);
+  const ask = (q, spoken) => { q = String(q || '').trim(); if (!q) return; const a = App.aiAnswer(q); chat.push({ q, a }); if (chat.length > 30) chat.shift(); if (App.state.view === 'aiask') App.refresh(); else App.go('aiask'); setTimeout(() => { const e = document.getElementById('ai_q'); if (e) { e.scrollIntoView({ block: 'center' }); e.focus(); } }, 60);
     if (spoken && window.speechSynthesis && window.SpeechSynthesisUtterance) { try { const u = new SpeechSynthesisUtterance(typeof a === 'object' ? a.t : a); u.lang = 'fr-FR'; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {} } };
   App.actions.ai_send = d => { const e = document.getElementById('ai_q'); ask(d.q || (e && e.value)); };
   App.actions.ai_mic = () => {
@@ -446,4 +446,30 @@
   App.briefShow = () => { if (!App.briefDue()) return false; lsSet(BK, bkey()); App.go('aimorning', { auto: 1 }, true); return true; };
   App.actions.ai_briefauto = () => { App.db.settings.briefAuto = App.db.settings.briefAuto === false; App.save(); App.toast(App.db.settings.briefAuto ? 'Le briefing s\'ouvrira à la première ouverture de chaque jour' : 'Le briefing ne s\'ouvrira plus tout seul'); App.refresh(); };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) App.briefShow(); });
+  // ---------- 6 assistants: the former ones become tabs of a group ----------
+  const GROUPS = [
+    ['aimorning', '☀️', 'Aujourd\'hui', 'Ce qu\'il faut faire aujourd\'hui, le plus urgent en premier', [['aimorning', 'Aujourd\'hui']]],
+    ['money', '💰', 'Argent', 'Chiffre d\'affaires, dépenses, bénéfices, prévisions, doublons', [['aifin', 'Résumé'], ['aiexp', 'Dépenses'], ['aiprofit', 'Bénéfices'], ['aiforecast', 'Prévisions'], ['aidup', 'Doublons']]],
+    ['people', '👥', 'Clients', 'Fonds à payer, alertes e-mails, risques, meilleurs clients', [['airisk', 'Risques et alertes'], ['aicom', 'Meilleurs clients']]],
+    ['subs', '📡', 'Abonnés', 'Abonnements qui expirent, fidélité et départs', [['aisubs', 'Expirations'], ['aichurn', 'Fidélité et départs']]],
+    ['aistock', '📦', 'Stock', 'Quoi commander, combien, stock qui dort', [['aistock', 'Stock']]],
+    ['airep', '📝', 'Rapport du mois', 'Résumé rédigé, à copier ou envoyer par WhatsApp', [['airep', 'Rapport']]]
+  ];
+  const tabsOf = g => g[4].filter(([v]) => App.canView(v));
+  App.aiGroups = () => GROUPS.map(g => ({ id: g[0], ico: g[1], title: g[2], sub: g[3], tabs: tabsOf(g) })).filter(g => g.tabs.length);
+  GROUPS.forEach(g => g[4].forEach(([v]) => {
+    const orig = App.views[v]; if (!orig) return;
+    App.views[v] = p => { const r = orig(p), T = tabsOf(g);
+      r.title = g[2]; r.back = 'ai';
+      if (T.length > 1) r.html = `<div class="chips" style="flex-wrap:wrap;overflow:visible;margin-bottom:10px">${T.map(([tv, tl]) => `<button class="chip ${tv === v ? 'on' : ''}" data-act="ai_tab" data-v="${tv}">${tl}</button>`).join('')}</div>` + r.html;
+      return r; };
+  }));
+  App.actions.ai_tab = d => App.go(d.v, {}, true);
+  App.actions.ai_group = d => { const g = App.aiGroups().find(x => x.id === d.g); if (g) App.go(g.tabs[0][0]); };
+  App.views.ai = () => ({
+    title: 'CISPOL AI', back: 'more', nav: 'more',
+    html: hero('🤖 CISPOL AI', 'Vos assistants lisent vos factures, paiements, dépenses et stock, et vous disent ce qui compte. Tout est calculé ici : rien ne quitte votre appareil.')
+      + (App.canView('aiask') ? `<form id="ai_form" class="bar" style="margin:0 0 12px" onsubmit="return false"><input id="ai_q" class="inp" style="flex:1;min-width:0" placeholder="Posez une question… ex. : qui me doit ?" autocomplete="off"><button type="button" class="btn sec" data-act="ai_mic" title="Parler">🎤</button><button type="submit" class="btn" data-act="ai_send">➤</button></form>` : '')
+      + `<div class="list">${App.aiGroups().map(g => `<button class="item" data-act="ai_group" data-g="${g.id}"><span class="ico avatar" style="background:linear-gradient(135deg,#6d28d9,#a78bfa)">${g.ico}</span><div class="grow"><b>${g.title}</b><small>${g.sub}</small></div><span class="mut">›</span></button>`).join('')}</div>`
+  });
 })();
