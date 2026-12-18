@@ -80,6 +80,21 @@ const { chromium, devices } = require('playwright'); let f = 0; const ok = (n, c
   ok('briefing: seller sees no money lines', !/impayés|double/.test(sellerBrief) && !/Y$/.test(sellerBrief), sellerBrief);
   await p.evaluate(() => App.go('more')); await p.waitForTimeout(200);
   ok('Plus menu has the briefing shortcut', !!(await p.$('#view [data-v=aimorning]')));
+  // risk: deposits to pay before the deadline, Starlink e-mail alerts, action buttons
+  await p.evaluate(() => { const t = App.today();
+    App.db.clients.push({ id: 'm1', type: 'gere', name: 'Mail Suspendu', phone: '0899', start: App.addDays(t, -5), days: 30, slm: { state: 'avis', ts: Date.now() } },
+      { id: 'm2', type: 'gere', name: 'Prelev Bientot', phone: '0898', start: App.addDays(t, -5), days: 30, slp: { due: App.addDays(t, 2), amount: 150000, cur: 'CDF' } });
+    App.db.deposits = App.db.deposits || []; App.db.deposits.push({ id: 'dp1', clientId: 'm2', date: t, amount: 60, currency: 'USD', purpose: 'Abonnement Starlink', uses: [] });
+    App.save(); });
+  ok('fonds: deadline = Starlink debit date (2 days)', await p.evaluate(() => { const x = App.aiDepDue().find(y => y.d.id === 'dp1'); return x && x.left === 2 && x.src === 'prélèvement Starlink'; }));
+  await p.evaluate(() => App.go('airisk')); await p.waitForTimeout(200); t = await p.textContent('#view');
+  ok('risque: deposits section with pay button', /Fonds en attente : à payer avant la date limite/.test(t) && /Prelev Bientot · 60/.test(t) && !!(await p.$('#view [data-act=dep_open][data-id=dp1]')));
+  ok('risque: e-mail alert and coming debit', /Suspension imminente/.test(t) && /Mail Suspendu/.test(t) && /Prélèvement Starlink le/.test(t));
+  ok('risque: call + WhatsApp actions with a pre-written message', !!(await p.$('#view a[href^="tel:0899"]')) && /Starlink/.test(decodeURIComponent((await p.getAttribute('#view a[href*="243899"][target=_blank]', 'href')) || '')));
+  ok('risque: read-mail and copy buttons', !!(await p.$('#view [data-act=slm_check]')) && /Fonds à payer sous 3 jours/.test((await p.getAttribute('#view [data-act=copy]', 'data-t')) || ''));
+  await p.evaluate(() => App.go('aimorning')); await p.waitForTimeout(150); t = await p.textContent('#view');
+  ok('briefing: deposits deadline and e-mail alerts', /Payer les fonds en attente avant la date limite/.test(t) && /Alertes des e-mails Starlink/.test(t));
+  ok('question: fonds en attente / e-mails', /Prelev Bientot/.test(await A('fonds en attente')) && /Mail Suspendu/.test(await A('alertes e-mails')));
   // briefing opens by itself at the first opening of the day (automated browsers skip it unless cispol.forceBrief is set)
   await p.evaluate(() => { localStorage.setItem('cispol.forceBrief', '1'); localStorage.removeItem('cispol.brief'); App.save(); });
   await p.reload(); await p.waitForTimeout(600); await p.click('[data-lk=skip]').catch(() => {});
