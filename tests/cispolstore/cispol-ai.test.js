@@ -3,7 +3,7 @@ const { chromium, devices } = require('playwright'); let f = 0; const ok = (n, c
 (async () => { const b = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined }); const ctx = await b.newContext({ ...devices['Pixel 5'] }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message)); p.on('dialog', d => d.accept());
   await p.goto(BASE + '/index.html'); await p.waitForTimeout(500); await p.click('[data-lk=skip]').catch(() => {});
   // empty data: every screen opens without error
-  for (const v of ['ai', 'aifin', 'aicom', 'aiexp', 'aiprofit', 'airep', 'aiask', 'aisubs', 'aistock', 'aidup', 'aiforecast']) { await p.evaluate(v => App.go(v), v); await p.waitForTimeout(150); ok(`${v} opens with no data`, (await p.textContent('#view')).length > 20); }
+  for (const v of ['ai', 'aifin', 'aicom', 'aiexp', 'aiprofit', 'airep', 'aiask', 'aisubs', 'aistock', 'aidup', 'aiforecast', 'aimorning', 'airisk', 'aichurn']) { await p.evaluate(v => App.go(v), v); await p.waitForTimeout(150); ok(`${v} opens with no data`, (await p.textContent('#view')).length > 20); }
   await p.evaluate(() => {
     const t = App.today(), old = App.addDays(t, -120);
     App.db.clients.push({ id: 'a1', type: 'gere', name: 'Alpha SARL', code: 'CL-A1', phone: '0811' }, { id: 'a2', type: 'gere', name: 'Beta Kin', code: 'CL-A2' });
@@ -13,7 +13,7 @@ const { chromium, devices } = require('playwright'); let f = 0; const ok = (n, c
   await p.evaluate(() => App.go('more')); await p.waitForTimeout(200);
   ok('Plus menu shows CISPOL AI', /CISPOL AI/.test(await p.textContent('#view')) && !!(await p.$('[data-v=ai]')));
   await p.click('[data-v=ai]'); await p.waitForTimeout(200);
-  ok('hub lists the 10 assistants', (await p.$$('#view [data-act=go][data-v^=ai]')).length === 10);
+  ok('hub lists the 13 assistants', (await p.$$('#view [data-act=go][data-v^=ai]')).length === 13);
   await p.evaluate(() => App.go('aifin')); await p.waitForTimeout(150); let t = await p.textContent('#view');
   ok('financier: CA, impayé of Beta, old invoice tip', /1[\s ]?220/.test(t) && /Beta Kin/.test(t) && /plus de 30 jours/.test(t), t.slice(0, 200));
   await p.evaluate(() => App.go('aicom')); await p.waitForTimeout(150); t = await p.textContent('#view');
@@ -25,7 +25,7 @@ const { chromium, devices } = require('playwright'); let f = 0; const ok = (n, c
   const rep = await p.evaluate(() => App.aiReport());
   ok('rapport: text with CA, net, unpaid', /Chiffre d'affaires : 1[\s ]?220/.test(rep) && /Bénéfice net/.test(rep) && /Reste à encaisser : 100/.test(rep), rep);
   // seller profile sees the hub but only the commercial assistant
-  ok('roles: seller sees ai, aicom, aiask, aisubs, aistock but not finance', await p.evaluate(() => { const v = App.ROLES.vendeur.views; return ['ai', 'aicom', 'aiask', 'aisubs', 'aistock'].every(x => v.includes(x)) && !v.includes('aifin') && !v.includes('aidup'); }));
+  ok('roles: seller sees ai, aicom, aiask, aisubs, aistock but not finance', await p.evaluate(() => { const v = App.ROLES.vendeur.views; return ['ai', 'aicom', 'aiask', 'aisubs', 'aistock', 'aimorning', 'airisk', 'aichurn'].every(x => v.includes(x)) && !v.includes('aifin') && !v.includes('aidup'); }));
   // offline additions: subscriptions, stock, duplicates, forecast, questions
   await p.evaluate(() => { const t = App.today();
     App.db.clients.push({ id: 's1', type: 'gere', name: 'Gamma Soon', start: App.addDays(t, -27), days: 30, price: 50 }, { id: 's2', type: 'gere', name: 'Delta Off', start: App.addDays(t, -90), days: 30, price: 50 });
@@ -60,4 +60,54 @@ const { chromium, devices } = require('playwright'); let f = 0; const ok = (n, c
   ok('micro: spoken question is answered', /quoi commander/.test(await p.textContent('#view')) && /À commander : Kit Mini/.test(await p.textContent('#view')));
   const sellerFin = await p.evaluate(() => { const c = App.can; App.can = k => k === 'finance' ? false : c(k); const a = App.aiAnswer('bénéfice du mois'); App.can = c; return a; });
   ok('question: finance hidden without the right', /pas accès/.test(sellerFin));
+  // risk, churn, morning briefing
+  await p.evaluate(() => { const t = App.today();
+    App.db.clients.push({ id: 'r1', type: 'gere', name: 'Rapide Pay' }, { id: 'r2', type: 'gere', name: 'Lent Pay' });
+    const g = App.createInvoice({ type: 'materiel', clientId: 'r1', currency: 'USD', payMode: 'Cash', lines: [{ desc: 'Câble', qty: 1, price: 50, cost: 20 }] }, 50);
+    const l = App.createInvoice({ type: 'materiel', clientId: 'r2', currency: 'USD', payMode: 'Cash', lines: [{ desc: 'Câble', qty: 1, price: 200, cost: 20 }] }, 0); l.date = App.addDays(t, -80);
+    App.db.deliveries.push({ id: 'dv1', clientId: 'a1', date: App.addDays(t, -1), status: 'todo', items: 'Kit' });
+    App.save(); });
+  await p.evaluate(() => App.go('airisk')); await p.waitForTimeout(150); t = await p.textContent('#view');
+  ok('risque: Lent Pay risky, Rapide Pay good', await p.evaluate(() => { const L = App.aiRisk(), f = n => L.find(x => x.c.name === n); return f('Lent Pay').level === 'bad' && f('Rapide Pay').level === 'good' && f('Rapide Pay').score === 100; }) && /Lent Pay/.test(t) && /payé d'avance seulement/.test(t));
+  await p.evaluate(() => App.go('aichurn')); await p.waitForTimeout(150); t = await p.textContent('#view');
+  ok('fidélité: Gamma at risk (new subscriber), Delta lost', /Risquent de partir \(1\)/.test(t) && /Gamma Soon/.test(t) && /nouvel abonné/.test(t) && /Partis récemment \(1\)/.test(t) && /Delta Off/.test(t), t.slice(0, 500));
+  await p.evaluate(() => App.go('aimorning')); await p.waitForTimeout(150); t = await p.textContent('#view');
+  ok('briefing: relances, late delivery, unpaid, stock, duplicates', /Relancer les abonnés/.test(t) && /Livraisons à faire/.test(t) && /1 en retard/.test(t) && /Encaisser les impayés/.test(t) && /Commander du stock/.test(t) && /paiements en double/.test(t), t.slice(0, 600));
+  ok('briefing: urgent items first', await p.evaluate(() => { const w = App.aiMorning().items.map(x => x.w); return w.every((x, k) => !k || w[k - 1] >= x); }));
+  await p.click('#view [data-v=livraisons]'); await p.waitForTimeout(200);
+  ok('briefing: tapping a line opens its screen', /Livraisons/.test(await p.textContent('header, .top, body')));
+  const sellerBrief = await p.evaluate(() => { const c = App.can; App.can = k => k === 'finance' ? false : c(k); const m = App.aiMorning(); App.can = c; return m.items.map(x => x.t).join('|') + (m.yest ? 'Y' : ''); });
+  ok('briefing: seller sees no money lines', !/impayés|double/.test(sellerBrief) && !/Y$/.test(sellerBrief), sellerBrief);
+  await p.evaluate(() => App.go('more')); await p.waitForTimeout(200);
+  ok('Plus menu has the briefing shortcut', !!(await p.$('#view [data-v=aimorning]')));
+  // risk: deposits to pay before the deadline, Starlink e-mail alerts, action buttons
+  await p.evaluate(() => { const t = App.today();
+    App.db.clients.push({ id: 'm1', type: 'gere', name: 'Mail Suspendu', phone: '0899', start: App.addDays(t, -5), days: 30, slm: { state: 'avis', ts: Date.now() } },
+      { id: 'm2', type: 'gere', name: 'Prelev Bientot', phone: '0898', start: App.addDays(t, -5), days: 30, slp: { due: App.addDays(t, 2), amount: 150000, cur: 'CDF' } });
+    App.db.deposits = App.db.deposits || []; App.db.deposits.push({ id: 'dp1', clientId: 'm2', date: t, amount: 60, currency: 'USD', purpose: 'Abonnement Starlink', uses: [] });
+    App.save(); });
+  ok('fonds: deadline = Starlink debit date (2 days)', await p.evaluate(() => { const x = App.aiDepDue().find(y => y.d.id === 'dp1'); return x && x.left === 2 && x.src === 'prélèvement Starlink'; }));
+  await p.evaluate(() => App.go('airisk')); await p.waitForTimeout(200); t = await p.textContent('#view');
+  ok('risque: deposits section with pay button', /Fonds en attente : à payer avant la date limite/.test(t) && /Prelev Bientot · 60/.test(t) && !!(await p.$('#view [data-act=dep_open][data-id=dp1]')));
+  ok('risque: e-mail alert and coming debit', /Suspension imminente/.test(t) && /Mail Suspendu/.test(t) && /Prélèvement Starlink le/.test(t));
+  ok('risque: call + WhatsApp actions with a pre-written message', !!(await p.$('#view a[href^="tel:0899"]')) && /Starlink/.test(decodeURIComponent((await p.getAttribute('#view a[href*="243899"][target=_blank]', 'href')) || '')));
+  ok('risque: read-mail and copy buttons', !!(await p.$('#view [data-act=slm_check]')) && /Fonds à payer sous 3 jours/.test((await p.getAttribute('#view [data-act=copy]', 'data-t')) || ''));
+  await p.evaluate(() => App.go('aimorning')); await p.waitForTimeout(150); t = await p.textContent('#view');
+  ok('briefing: deposits deadline and e-mail alerts', /Payer les fonds en attente avant la date limite/.test(t) && /Alertes des e-mails Starlink/.test(t));
+  ok('question: fonds en attente / e-mails', /Prelev Bientot/.test(await A('fonds en attente')) && /Mail Suspendu/.test(await A('alertes e-mails')));
+  // briefing opens by itself at the first opening of the day (automated browsers skip it unless cispol.forceBrief is set)
+  await p.evaluate(() => { localStorage.setItem('cispol.forceBrief', '1'); localStorage.removeItem('cispol.brief'); App.save(); });
+  await p.reload(); await p.waitForTimeout(600); await p.click('[data-lk=skip]').catch(() => {});
+  ok('briefing opens at the first opening of the day', await p.evaluate(() => App.state.view) === 'aimorning');
+  await p.click('#view button:has-text("Commencer la journée")'); await p.waitForTimeout(200);
+  ok('"Commencer la journée" goes to the home screen', await p.evaluate(() => App.state.view) === 'home');
+  await p.reload(); await p.waitForTimeout(600); await p.click('[data-lk=skip]').catch(() => {});
+  ok('second opening the same day: home, not the briefing', await p.evaluate(() => App.state.view) === 'home');
+  await p.evaluate(() => { localStorage.setItem('cispol.brief', '2000-01-01|'); }); await p.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); }); await p.waitForTimeout(200);
+  ok('coming back to the app on a new day shows the briefing', await p.evaluate(() => App.state.view) === 'aimorning');
+  await p.click('#view [data-act=ai_briefauto]'); await p.waitForTimeout(200);
+  ok('switch turns the automatic briefing off', await p.evaluate(() => App.db.settings.briefAuto === false));
+  await p.evaluate(() => localStorage.removeItem('cispol.brief')); await p.reload(); await p.waitForTimeout(600); await p.click('[data-lk=skip]').catch(() => {});
+  ok('switched off: the app opens on home', await p.evaluate(() => App.state.view) === 'home');
+  await p.evaluate(() => { App.db.settings.briefAuto = true; App.save(); localStorage.removeItem('cispol.forceBrief'); });
   ok('no page errors', errs.length === 0, errs.join('|')); await b.close(); process.exit(f ? 1 : 0) })();
