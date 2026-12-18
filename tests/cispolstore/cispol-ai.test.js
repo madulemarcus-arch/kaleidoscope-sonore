@@ -80,4 +80,19 @@ const { chromium, devices } = require('playwright'); let f = 0; const ok = (n, c
   ok('briefing: seller sees no money lines', !/impayés|double/.test(sellerBrief) && !/Y$/.test(sellerBrief), sellerBrief);
   await p.evaluate(() => App.go('more')); await p.waitForTimeout(200);
   ok('Plus menu has the briefing shortcut', !!(await p.$('#view [data-v=aimorning]')));
+  // briefing opens by itself at the first opening of the day (automated browsers skip it unless cispol.forceBrief is set)
+  await p.evaluate(() => { localStorage.setItem('cispol.forceBrief', '1'); localStorage.removeItem('cispol.brief'); App.save(); });
+  await p.reload(); await p.waitForTimeout(600); await p.click('[data-lk=skip]').catch(() => {});
+  ok('briefing opens at the first opening of the day', await p.evaluate(() => App.state.view) === 'aimorning');
+  await p.click('#view button:has-text("Commencer la journée")'); await p.waitForTimeout(200);
+  ok('"Commencer la journée" goes to the home screen', await p.evaluate(() => App.state.view) === 'home');
+  await p.reload(); await p.waitForTimeout(600); await p.click('[data-lk=skip]').catch(() => {});
+  ok('second opening the same day: home, not the briefing', await p.evaluate(() => App.state.view) === 'home');
+  await p.evaluate(() => { localStorage.setItem('cispol.brief', '2000-01-01|'); }); await p.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); }); await p.waitForTimeout(200);
+  ok('coming back to the app on a new day shows the briefing', await p.evaluate(() => App.state.view) === 'aimorning');
+  await p.click('#view [data-act=ai_briefauto]'); await p.waitForTimeout(200);
+  ok('switch turns the automatic briefing off', await p.evaluate(() => App.db.settings.briefAuto === false));
+  await p.evaluate(() => localStorage.removeItem('cispol.brief')); await p.reload(); await p.waitForTimeout(600); await p.click('[data-lk=skip]').catch(() => {});
+  ok('switched off: the app opens on home', await p.evaluate(() => App.state.view) === 'home');
+  await p.evaluate(() => { App.db.settings.briefAuto = true; App.save(); localStorage.removeItem('cispol.forceBrief'); });
   ok('no page errors', errs.length === 0, errs.join('|')); await b.close(); process.exit(f ? 1 : 0) })();
