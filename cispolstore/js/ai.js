@@ -251,13 +251,177 @@
   const chat = [];
   const period = q => /aujourd|du jour|ce jour/.test(q) ? ['day', "aujourd'hui"] : /semaine/.test(q) ? ['week', 'cette semaine'] : /mois (dernier|passe|precedent)/.test(q) ? ['last', 'le mois dernier'] : /annee|\ban\b/.test(q) ? ['year', 'cette année'] : ['month', 'ce mois'];
   const rangeOf = k => k === 'last' ? month(1) : App.range(k);
-  const GO = [['facture', 'invoices'], ['client', 'clients'], ['stock', 'stock'], ['depense', 'expenses'], ['relance', 'relances'], ['abonnement', 'subs'], ['livraison', 'livraisons'], ['rapport', 'reports'], ['parametre', 'settings'], ['finance', 'finance'], ['caisse', 'daily']];
+  // ---------- Open assistant: understands clients, invoices, products, counts, actions and "how to" questions ----------
+  const STOP = new Set('les des une pour avec dans sur est son ses mon mes quel quelle quels quelles combien client clients facture factures abonnement abonnements abonne abonnes fiche voir montre affiche ouvre donne dis moi qui que quoi comment quand date fin prix stock produit produits paiement paiements numero telephone adresse doit reste mois jour semaine annee depuis dernier derniere dernieres derniers tout tous toute toutes cette celui ceux elle lui leur sont pas plus etat statut liste cherche trouve recherche nouvelle nouveau cree creer faire fais ajoute ajouter encaisse encaisser devis depense depenses livraison livraisons argent vendu vente ventes aujourd hui hier quoi commander rapport aide bonjour salut merci est-ce avoir quand reste combien'.split(' '));
+  const esc2 = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const hasW = (q, w) => new RegExp('(^|[^a-z0-9])' + esc2(w) + '($|[^a-z0-9])').test(q);
+  const words = q => q.split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !STOP.has(w));
+  const flat = s => norm(s).replace(/[^a-z0-9]/g, '');
+  // clients named in the question: full name, code, phone, then a distinctive word of the name
+  const findClients = q => {
+    const C = App.db.clients;
+    const full = C.filter(c => { const n = norm(App.cname(c)).trim(); return n.length >= 3 && hasW(q, n); });
+    if (full.length) return full;
+    const code = q.match(/\bcl-?\s?(\d{3,})\b/); if (code) { const r = C.filter(c => flat(c.code) === 'cl' + code[1]); if (r.length) return r; }
+    const d = ((q.match(/\+?\d[\d\s.]{5,}\d/) || [''])[0]).replace(/\D/g, '');
+    if (d.length >= 6) { const r = C.filter(c => [c.phone, c.phone2].some(p => { const x = String(p || '').replace(/\D/g, ''); return x.length >= 6 && (x.includes(d) || d.includes(x.slice(-9))); })); if (r.length) return r; }
+    const W = words(q); if (!W.length) return [];
+    let best = [], score = 0;
+    C.forEach(c => { const tk = norm(App.cname(c)).split(/[^a-z0-9]+/).filter(t => t.length >= 3); const s = tk.filter(t => W.includes(t)).length; if (s > score) { score = s; best = [c]; } else if (s && s === score) best.push(c); });
+    return best;
+  };
+  const findProducts = (q, loose) => {
+    const P = App.db.products;
+    const full = P.filter(p => { const n = norm(p.name).trim(); return n.length >= 3 && hasW(q, n); }).sort((a, b) => b.name.length - a.name.length);
+    if (full.length || !loose) return full;
+    const W = words(q); if (!W.length) return [];
+    return P.filter(p => norm(p.name + ' ' + (p.ref || '')).split(/[^a-z0-9]+/).some(t => t.length >= 3 && W.includes(t)));
+  };
+  const findInvoice = q => {
+    const I = App.db.invoices;
+    const m = q.match(/\b(fac|pro|fp)\s?-?\s?(\d{4})\s?-?\s?(\d{1,5})\b/);
+    if (m) { const k = m[1] + m[2] + m[3].padStart(4, '0'); const r = I.find(i => flat(i.number) === k) || I.find(i => flat(i.number).endsWith(m[2] + m[3].padStart(4, '0'))); if (r) return r; }
+    const n = q.match(/facture\s*(n|no|numero|n°|#)?\s*(\d{1,5})\b/);
+    if (n) { const tail = n[2].padStart(4, '0'), y = App.today().slice(0, 4); return I.find(i => flat(i.number) === 'fac' + y + tail) || I.slice().sort((a, b) => b.date.localeCompare(a.date)).find(i => flat(i.number).endsWith(tail)); }
+    return null;
+  };
+  const invLbl = i => `${i.number} · ${App.fdate(i.date)} · ${App.fmt(App.invAgreed(i), i.currency)} · ${App.INV[App.invStatus(i)][0]}`;
+  const seeInv = () => App.canView('invoice');
+  const invInfo = i => {
+    if (!seeInv()) return 'Votre profil n\'a pas accès aux factures.';
+    const c = App.client(i.clientId), lines = (i.lines || []).slice(0, 6).map(l => `• ${App.nf(l.qty, 2)} × ${l.desc || (App.prod(l.pid) || {}).name || 'article'} : ${App.fmt(l.qty * l.price, i.currency)}`).join('\n');
+    const t = `Facture ${i.number} du ${App.fdate(i.date)} · ${App.cname(c)}${i.type && App.invTypes[i.type] ? ' · ' + App.invTypes[i.type] : ''}\nTotal : ${App.fmt(App.invAgreed(i), i.currency)} · payé : ${App.fmt(App.invPaid(i), i.currency)} · reste : ${App.fmt(App.invDue(i), i.currency)} · ${App.INV[App.invStatus(i)][0]}${lines ? '\n' + lines : ''}${(i.lines || []).length > 6 ? `\n… et ${i.lines.length - 6} autre(s) ligne(s)` : ''}`;
+    return { t, links: [['invoice', i.id, 'Ouvrir la facture ' + i.number]].concat(c ? [['client', c.id, 'Fiche de ' + App.cname(c)]] : []) };
+  };
+  const subTxt = c => {
+    const s = App.sub(c);
+    if (!s) return c.type === 'gere' ? `${App.cname(c)} n'a pas encore de date de début d'abonnement.` : `${App.cname(c)} n'a pas d'abonnement suivi (${App.typeName(c)}).`;
+    const st = App.STATUS[s.status][0], when = s.status === 'actif' ? `se termine ${leftTxt(s.left)} (le ${App.fdate(s.end)})` : s.status === 'sursis' ? `en sursis, coupure ${leftTxt(s.left)} (le ${App.fdate(s.gEnd)})` : `coupé depuis le ${App.fdate(s.gEnd)}`;
+    return `Abonnement de ${App.cname(c)} : ${st}, ${when}.\nForfait ${c.plan || '—'}${+c.price ? ' · ' + App.fmt(+c.price, 'USD') : ''} tous les ${s.days} j · début ${App.fdate(s.start)} · fin ${App.fdate(s.end)} · sursis jusqu'au ${App.fdate(s.gEnd)}${c.acc ? '\nCompte Starlink : ' + c.acc : ''}${c.slp && c.slp.due ? `\nPrélèvement Starlink le ${App.fdate(c.slp.due)}` : ''}`;
+  };
+  const cInvs = c => App.db.invoices.filter(i => i.clientId === c.id).sort((a, b) => b.date.localeCompare(a.date));
+  const cDue = c => cInvs(c).filter(i => App.live(i) && App.invDue(i) > 0.004);
+  const clientAnswer = (c, q) => {
+    const fiche = ['client', c.id, 'Ouvrir la fiche de ' + App.cname(c)], N = App.cname(c);
+    if (/abonn|expir|renouvel|sursis|coupe|forfait|fin de|actif|termine/.test(q)) return { t: subTxt(c), links: [fiche] };
+    if (/telephone|numero|contact|adresse|appeler|joindre|whatsapp|habite|ou est|serie|kit|compte/.test(q)) {
+      const L = [['Code', c.code], ['Type', App.typeName(c)], ['Téléphone', c.phone], ['Téléphone 2', c.phone2], ['Adresse', [c.address, c.quarter, c.city].filter(Boolean).join(', ')], ['Lieu d\'installation', c.installAddr], ['Compte Starlink', c.acc], ['Kit', c.kit], ['N° de série', c.serial], ['Note', c.note]].filter(x => x[1]);
+      return { t: `${N}\n` + L.map(x => `${x[0]} : ${x[1]}`).join('\n'), links: [fiche] };
+    }
+    if (!seeInv() && /facture|doit|reste|impaye|dette|paie|paye|verse|regle|achat|fonds|depot/.test(q)) return 'Votre profil n\'a pas accès aux factures de ce client.';
+    if (/doit|reste|impaye|dette|solde|du\b/.test(q)) { const U = cDue(c), tot = U.reduce((a, i) => a + App.usd(App.invDue(i), i.currency, i), 0); return U.length ? { t: `${N} doit ${$u(tot)} sur ${U.length} facture(s) :`, links: U.slice(0, 6).map(i => ['invoice', i.id, `${i.number} · reste ${App.fmt(App.invDue(i), i.currency)} · ${App.diff(i.date, App.today())} j`]).concat([fiche]) } : { t: `${N} ne doit rien. 👍`, links: [fiche] }; }
+    if (/paie|paye|verse|regle|encaiss|recu/.test(q)) { const P = App.db.payments.filter(p => p.clientId === c.id).sort((a, b) => b.date.localeCompare(a.date)); return P.length ? { t: `Paiements de ${N} (${P.length}) — le dernier le ${App.fdate(P[0].date)} :`, links: P.slice(0, 6).map(p => p.invoiceId ? ['invoice', p.invoiceId, `${App.fdate(p.date)} · ${App.fmt(p.amount, p.currency)} · ${p.mode || ''}`] : ['client', c.id, `${App.fdate(p.date)} · ${App.fmt(p.amount, p.currency)} · ${p.mode || ''}`]) } : { t: `Aucun paiement enregistré pour ${N}.`, links: [fiche] }; }
+    if (/fonds|depot|attente/.test(q)) { const h = App.depHeldBy ? App.depHeldBy(c.id) : 0; return { t: h > 0.004 ? `${N} a ${$u(h)} en fonds en attente.` : `${N} n'a pas de fonds en attente.`, links: [fiche] }; }
+    if (/livr/.test(q)) { const D = (App.db.deliveries || []).filter(d => d.clientId === c.id).sort((a, b) => (b.date || '').localeCompare(a.date || '')); return D.length ? { t: `Livraisons de ${N} :\n` + D.slice(0, 5).map(d => `• ${App.fdate(d.date)} · ${d.items || '—'} · ${d.status === 'done' ? 'livrée' : 'à livrer'}`).join('\n'), links: [['livraisons', '', 'Ouvrir les livraisons'], fiche] } : { t: `Aucune livraison pour ${N}.`, links: [fiche] }; }
+    if (/facture|achat|achete|commande/.test(q)) { const I = cInvs(c); if (/derniere|recente/.test(q) && I[0]) return invInfo(I[0]); return I.length ? { t: `${I.length} facture(s) de ${N} :`, links: I.slice(0, 8).map(i => ['invoice', i.id, invLbl(i)]).concat([fiche]) } : { t: `${N} n'a pas encore de facture.`, links: [fiche] }; }
+    // general summary of the client
+    const s = App.sub(c), I = cInvs(c), U = cDue(c), P = App.db.payments.filter(p => p.clientId === c.id).sort((a, b) => b.date.localeCompare(a.date));
+    const t = [`${N}${c.code ? ' · ' + c.code : ''} · ${App.typeName(c)}`, c.phone && `Téléphone : ${c.phone}`, s && `Abonnement : ${App.STATUS[s.status][0]} · fin ${App.fdate(s.end)}`, seeInv() && `Factures : ${I.length}${U.length ? ` · reste à payer ${$u(U.reduce((a, i) => a + App.usd(App.invDue(i), i.currency, i), 0))}` : ' · rien à payer'}`, seeInv() && P[0] && `Dernier paiement : ${App.fmt(P[0].amount, P[0].currency)} le ${App.fdate(P[0].date)}`].filter(Boolean).join('\n');
+    return { t, links: [fiche].concat(seeInv() ? I.slice(0, 3).map(i => ['invoice', i.id, invLbl(i)]) : []) };
+  };
+  const prodAnswer = p => {
+    const tr = App.tracked(p), cost = App.can('costs') && +p.cost ? ` · coût ${App.fmt(+p.cost, 'USD')} · marge ${App.fmt((+p.price || 0) - (+p.cost || 0), 'USD')}` : '';
+    return { t: `${p.name}${p.cat ? ' (' + p.cat + ')' : ''}\nPrix : ${App.fmt(+p.price || 0, 'USD')}${cost}\n${tr ? `Stock : ${App.nf(+p.qty || 0, 2)} ${p.unit || ''}${p.min ? ` · alerte à ${p.min}` : ''}${p.qty <= 0 ? ' · ÉPUISÉ' : p.qty <= (p.min || 0) ? ' · stock bas' : ''}` : 'Pas de stock (service ou abonnement)'}`, links: [['product', p.id, 'Ouvrir ' + p.name]] };
+  };
+  const pick = (L, what, f) => ({ t: `Plusieurs ${what} correspondent, lequel ?`, links: L.slice(0, 8).map(f) });
+  // views reachable by name ("ouvre …", "où sont …")
+  const SCR = [['briefing', 'aimorning'], ['matin', 'aimorning'], ['proforma', 'invoices'], ['pro forma', 'invoices'], ['facture', 'invoices'], ['devis', 'quotes'], ['contrat', 'contracts'], ['lettre', 'letters'], ['paiement', 'payments'], ['encaissement', 'payments'], ['fonds', 'deposits'], ['depot', 'deposits'], ['du a starlink', 'starlink'], ['reverser', 'starlink'], ['e-mail', 'slmail'], ['email', 'slmail'], ['mail', 'slmail'], ['impaye', 'impayes'], ['relance', 'relances'], ['rappel', 'rappels'], ['abonnement', 'subs'], ['statistique', 'clientstats'], ['gros client', 'payeurs'], ['payeur', 'payeurs'], ['importer des clients', 'importc'], ['importer des factures', 'importf'], ['client', 'clients'], ['livraison', 'livraisons'], ['installation', 'installs'], ['technicien', 'technicians'], ['fournisseur', 'suppliers'], ['inventaire', 'inventory'], ['a commander', 'reorder'], ['bon de commande', 'reorder'], ['stock', 'stock'], ['produit', 'stock'], ['cloture', 'daily'], ['caisse', 'daily'], ['finance', 'finance'], ['depense', 'expenses'], ['rapport mensuel', 'rapportmois'], ['rapport du mois', 'rapportmois'], ['rapport', 'reports'], ['parametre', 'settings'], ['reglage', 'settings'], ['sauvegarde', 'settings'], ['journal', 'journal'], ['historique', 'journal'], ['utilisateur', 'users'], ['profil', 'profile'], ['part de', 'mine'], ['risque', 'airisk'], ['prevision', 'aiforecast'], ['fidelite', 'aichurn'], ['accueil', 'home'], ['ia', 'ai'], ['assistant', 'ai']];
+  const viewOf = s => { const h = SCR.find(([k]) => hasW(s, k) || (k.length > 4 && s.includes(k))); return h && App.canView(h[1]) ? h[1] : null; };
+  const HOW = [
+    [/facture/, 'Pour créer une facture : Plus → Factures → « + Nouvelle facture » (ou le bouton 🧾 Facture sur la fiche du client). Vous pouvez aussi me dire « Nouvelle facture pour Marie ».', 'invoices'],
+    [/pro ?forma/, 'Pour un pro forma : Plus → Factures → « 📋 Nouveau pro forma ». Il devient une vraie facture quand le client paie.', 'invoices'],
+    [/devis/, 'Pour un devis : Plus → Devis → « + Nouveau devis », puis transformez-le en facture quand il est accepté.', 'quotes'],
+    [/client/, 'Pour ajouter un client : Clients → « + Nouveau client ». Pour importer une liste : Plus → Importer des clients.', 'clients'],
+    [/abonn|renouvel/, 'Pour renouveler un abonnement : ouvrez la fiche du client → 📡 Renouveler. Les échéances sont dans Plus → Abonnements.', 'subs'],
+    [/paiement|encaiss|payer/, 'Pour enregistrer un paiement : ouvrez la facture → ajouter un paiement, ou Plus → Paiements.', 'payments'],
+    [/depense/, 'Pour une dépense : Plus → Dépenses → « Nouvelle dépense ».', 'expenses'],
+    [/livraison/, 'Pour une livraison : Plus → Livraisons → « Nouvelle livraison ».', 'livraisons'],
+    [/contrat/, 'Pour un contrat : Plus → Contrats → « + Nouveau contrat ».', 'contracts'],
+    [/lettre|mise en demeure|attestation/, 'Pour une lettre : Plus → Lettres → « + Nouvelle lettre ».', 'letters'],
+    [/stock|produit/, 'Pour le stock : onglet Stock (ajouter un produit, entrée ou sortie de stock). Plus → Inventaire pour compter.', 'stock'],
+    [/sauvegard|zip|export|restaur/, 'Pour sauvegarder ou restaurer : Plus → Paramètres → partie sauvegarde.', 'settings'],
+    [/pin|mot de passe|code/, 'Pour changer le code PIN : Plus → Mon profil (ou Paramètres).', 'settings'],
+    [/fonds|depot/, 'Pour un fonds en attente : Plus → Fonds en attente → « + Nouveau dépôt ».', 'deposits'],
+    [/relance|rappel|whatsapp/, 'Pour relancer : Plus → Relances du jour, puis 💬 WhatsApp sur chaque client.', 'relances']];
+  const ACTS = [[/client/, 'newclient', 'un nouveau client'], [/pro ?forma/, 'newpro', 'un pro forma'], [/facture/, 'newinv', 'une facture'], [/devis/, 'quote_new', 'un devis'], [/paiement|encaiss/, 'newpay', 'un paiement'], [/depense/, 'newexp', 'une dépense'], [/fonds|depot/, 'dep_new', 'un dépôt'], [/produit|article/, 'newprod', 'un produit']];
+  const later = f => setTimeout(f, 450);
+  const smart = q => {
+    // 1. actions: "nouvelle facture pour Marie", "enregistre un paiement de Paul"
+    if (/^(cree|creer|fais|faire|nouvelle|nouveau|nouvel|ajoute|ajouter|enregistre|enregistrer|etablis|prepare|encaisse)\b/.test(q)) {
+      const a = ACTS.find(([re]) => re.test(q));
+      if (a) {
+        if (!App.guard(a[1]) || !App.actions[a[1]]) return 'Votre profil ne peut pas faire cette action.';
+        const cl = a[1] === 'newclient' ? [] : findClients(q.replace(/\b(facture|devis|paiement|depense|depot|fonds|produit|nouvelle|nouveau|pour|de|du)\b/g, ' '));
+        const c = cl.length === 1 ? cl[0] : null;
+        later(() => App.actions[a[1]]({ cid: c ? c.id : '' }));
+        return `J'ouvre le formulaire pour ${a[2]}${c ? ' de ' + App.cname(c) : ''}.`;
+      }
+    }
+    // 2. "how to" questions
+    if (/^(comment|ou (trouver|est|sont|se trouve|puis-je)|je veux|je voudrais|j aimerais|on fait comment|c est ou)/.test(q)) {
+      const h = HOW.find(([re]) => re.test(q)); if (h) return App.canView(h[2]) ? { t: h[1], links: [[h[2], '', 'Y aller']] } : h[1];
+      const v = viewOf(q); if (v) return { t: 'Voici l\'écran qui correspond :', links: [[v, '', 'Ouvrir']] };
+    }
+    // 3. navigation: "ouvre les devis"
+    const nav = q.match(/^(ouvre|ouvrir|va a|va sur|aller a|affiche|montre|montre moi|emmene moi a)\s+(.*)$/);
+    if (nav && !findInvoice(q)) { const v = viewOf(nav[2]); const cl = !v && findClients(nav[2]); if (v) { later(() => App.go(v)); return `J'ouvre « ${nav[2].replace(/^(les |la |le |l |mes )/, '')} ».`; } if (cl && cl.length === 1 && App.canView('client')) { later(() => App.go('client', { id: cl[0].id })); return `J'ouvre la fiche de ${App.cname(cl[0])}.`; } }
+    // 4. an invoice number
+    const inv = findInvoice(q); if (inv) return invInfo(inv);
+    // 5. counts
+    const cnt = q.match(/combien (de |d )\s*(clients?|abonnes?|factures?|produits?|articles?|livraisons?|devis|fournisseurs?|techniciens?|paiements?)/);
+    if (cnt) {
+      const k = cnt[2], D = App.db;
+      if (/^client/.test(k)) { const g = D.clients.filter(c => c.type === 'gere').length; return `Vous avez ${D.clients.length} client(s), dont ${g} client(s) géré(s) avec abonnement.`; }
+      if (/^abonne/.test(k)) { const S = D.clients.map(App.sub).filter(Boolean), n = st => S.filter(s => s.status === st).length; return `Abonnés : ${n('actif')} actif(s), ${n('sursis')} en sursis, ${n('inactif')} coupé(s) (${S.length} au total).`; }
+      if (/^factur/.test(k)) { if (!seeInv()) return 'Votre profil n\'a pas accès aux factures.'; const [p, l] = period(q), L = D.invoices.filter(i => App.inRange(i.date, rangeOf(p))); return `${L.length} facture(s) ${l} (${D.invoices.length} au total).`; }
+      if (/^(produit|article)/.test(k)) { const low = D.products.filter(p => App.tracked(p) && p.qty <= (p.min || 0)).length; return `${D.products.length} produit(s) dans le catalogue, dont ${low} en stock bas ou épuisé(s).`; }
+      if (/^livraison/.test(k)) { const o = (D.deliveries || []).filter(d => d.status !== 'done').length; return `${o} livraison(s) à faire (${(D.deliveries || []).length} au total).`; }
+      if (k === 'devis') { const o = (D.quotes || []).filter(x => x.status === 'open').length; return `${o} devis en cours (${(D.quotes || []).length} au total).`; }
+      if (/^fournisseur/.test(k)) return `${D.suppliers.length} fournisseur(s).`;
+      if (/^technicien/.test(k)) return `${D.technicians.length} technicien(s).`;
+      if (/^paiement/.test(k)) { if (!seeInv()) return 'Votre profil n\'a pas accès aux paiements.'; const [p, l] = period(q), L = D.payments.filter(x => App.inRange(x.date, rangeOf(p))); return `${L.length} paiement(s) ${l}.`; }
+    }
+    // 6. lists of the day / latest
+    if (/(dernieres|derniers|recentes) factures|factures (d aujourd|du jour|de la semaine|de ce mois|du mois)/.test(q) && !findClients(q).length) {
+      if (!seeInv()) return 'Votre profil n\'a pas accès aux factures.';
+      const lat = /dernier|recent/.test(q), [p, l] = period(q), L = App.db.invoices.filter(i => lat || App.inRange(i.date, rangeOf(p))).sort((a, b) => (b.date + (b.ts || 0)).localeCompare(a.date + (a.ts || 0)));
+      return L.length ? { t: lat ? 'Les dernières factures :' : `${L.length} facture(s) ${l} :`, links: L.slice(0, 8).map(i => ['invoice', i.id, `${App.cname(App.client(i.clientId))} · ${invLbl(i)}`]) } : `Aucune facture ${l}.`;
+    }
+    if (/paiements? (d aujourd|du jour|de la semaine|de ce mois|du mois|recus)|(qui a|ont) paye/.test(q) && !findClients(q).length) {
+      if (!seeInv()) return 'Votre profil n\'a pas accès aux paiements.';
+      const [p, l] = period(q), L = App.db.payments.filter(x => App.inRange(x.date, rangeOf(p))).sort((a, b) => b.date.localeCompare(a.date)), tot = L.reduce((a, x) => a + App.usd(x.amount, x.currency, x), 0);
+      return L.length ? { t: `${L.length} paiement(s) ${l} : ${$u(tot)}.`, links: L.slice(0, 8).map(x => [x.invoiceId ? 'invoice' : 'client', x.invoiceId || x.clientId, `${App.cname(App.client(x.clientId))} · ${App.fmt(x.amount, x.currency)} · ${App.fdate(x.date)}`]) } : `Aucun paiement ${l}.`;
+    }
+    if (/livraisons? (a faire|en cours|du jour|d aujourd|prevues)/.test(q) && App.canView('livraisons')) {
+      const L = (App.db.deliveries || []).filter(d => d.status !== 'done').sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+      return L.length ? { t: `${L.length} livraison(s) à faire :\n` + L.slice(0, 6).map(d => `• ${App.fdate(d.date)} · ${App.cname(App.client(d.clientId))} · ${d.items || '—'}`).join('\n'), links: [['livraisons', '', 'Ouvrir les livraisons']] } : 'Aucune livraison à faire.';
+    }
+    if (/devis (en cours|ouverts?|en attente)/.test(q) && App.canView('quotes')) { const L = (App.db.quotes || []).filter(x => x.status === 'open'); return { t: `${L.length} devis en cours.`, links: [['quotes', '', 'Ouvrir les devis']] }; }
+    // 7. a client named in the question (subscription, invoices, debt, payments, contact…)
+    const cl = findClients(q);
+    if (cl.length === 1 && App.canView('client')) return clientAnswer(cl[0], q);
+    if (cl.length > 1 && cl.length <= 12 && App.canView('client') && !/(meilleur|top)/.test(q)) return pick(cl, 'clients', c => ['client', c.id, App.cname(c) + (c.phone ? ' · ' + c.phone : '') + (c.code ? ' · ' + c.code : '')]);
+    // 8. a product named in the question (price, stock)
+    const pr = findProducts(q, /prix|stock|combien|reste|quantite|coute|vaut|tarif/.test(q));
+    if (pr.length === 1 || (pr.length > 1 && hasW(q, norm(pr[0].name)))) return prodAnswer(pr[0]);
+    if (pr.length > 1) return pick(pr, 'produits', p => ['product', p.id, `${p.name} · ${App.fmt(+p.price || 0, 'USD')}${App.tracked(p) ? ' · stock ' + App.nf(+p.qty || 0, 0) : ''}`]);
+    return null;
+  };
+  // last resort: search every word in clients, products, invoices and screens
+  const searchAll = q => {
+    const W = words(q); if (!W.length) return null;
+    const links = [];
+    App.db.clients.filter(c => W.some(w => norm(App.cname(c) + ' ' + (c.code || '') + ' ' + (c.acc || '') + ' ' + (c.serial || '')).includes(w))).slice(0, 4).forEach(c => links.push(['client', c.id, '👤 ' + App.cname(c)]));
+    App.db.products.filter(p => W.some(w => norm(p.name + ' ' + (p.ref || '')).includes(w))).slice(0, 3).forEach(p => links.push(['product', p.id, '📦 ' + p.name]));
+    if (seeInv()) App.db.invoices.filter(i => W.some(w => flat(i.number).includes(w) || (i.lines || []).some(l => norm(l.desc).includes(w)))).slice(0, 3).forEach(i => links.push(['invoice', i.id, '🧾 ' + invLbl(i)]));
+    const v = viewOf(q); if (v) links.push([v, '', '📂 Ouvrir l\'écran correspondant']);
+    return links.length ? { t: 'Je n\'ai pas de réponse exacte, mais voici ce que j\'ai trouvé :', links: links.filter(l => l[0] !== 'client' || App.canView('client')) } : null;
+  };
   App.aiAnswer = raw => {
     const q = norm(raw).trim(), money = App.can('finance'), noFin = 'Votre profil n\'a pas accès aux chiffres financiers.';
     if (!q) return 'Posez votre question.';
-    const nav = q.match(/^(ouvre|ouvrir|va a|aller a|affiche|montre)\s+(les |la |le |l )?(.*)$/);
-    if (nav) { const hit = GO.find(([k]) => nav[3].includes(k)); if (hit && App.canView(hit[1])) { setTimeout(() => App.go(hit[1]), 400); return `J'ouvre ${hit[1] === 'subs' ? 'les abonnements' : '« ' + nav[3] + ' »'}.`; } }
-    if (/^(aide|help|que sais|quoi demander|exemple)/.test(q)) return 'Exemples : « Combien j\'ai vendu ce mois ? », « Fonds en attente », « Alertes e-mails », « Bénéfice du mois dernier », « Dépenses de la semaine », « Qui me doit de l\'argent ? », « Abonnements qui expirent », « Quoi commander ? », « Paiements en double », « Prévision fin du mois », « Cherche Marie », « Rapport du mois », « Ouvre les factures ».';
+    if (/^(aide|help|que sais|quoi demander|exemple)/.test(q)) return 'Je réponds à toutes les questions sur l\'application. Exemples :\n• Clients : « Abonnement de Marie », « Combien doit Paul ? », « Factures de Alpha », « Téléphone de Jean », « Paiements de Marie »\n• Factures : « Facture FAC-2026-0012 », « Dernières factures », « Paiements du jour »\n• Argent : « Combien j\'ai vendu ce mois ? », « Bénéfice du mois dernier », « Qui me doit de l\'argent ? », « Dépenses de la semaine »\n• Stock : « Prix du Kit Mini », « Stock des routeurs », « Quoi commander ? »\n• Abonnés : « Abonnements qui expirent », « Combien d\'abonnés actifs ? »\n• Actions : « Nouvelle facture pour Marie », « Nouveau client », « Ouvre les devis »\n• Aide : « Comment créer un devis ? », « Où sont les contrats ? »';
+    const sm = smart(q); if (sm) return sm;
     const find = q.match(/(cherche|trouve|recherche|client|numero de)\s+(.{2,})$/);
     if (find && !/(meilleur|qui|combien)/.test(q)) {
       const k = norm(find[2]).replace(/^(le |la |les |client )/, '').trim(), d = k.replace(/\D/g, '');
@@ -277,15 +441,15 @@
     if (/meilleur client|top client/.test(q)) { if (!money) return noFin; const b = byClient(last(90))[0]; return b ? `Votre meilleur client sur 90 jours : ${App.cname(b.c)} (${$u(b.v)}).` : 'Pas encore de ventes sur 90 jours.'; }
     if (/rapport|resume|bilan/.test(q)) { if (!money) return noFin; return App.aiReport(); }
     if (/bonjour|salut|bonsoir/.test(q)) return 'Bonjour ! Demandez-moi par exemple « Combien j\'ai vendu ce mois ? » ou dites « aide ».';
-    return 'Je n\'ai pas compris. Dites « aide » pour voir les questions possibles.';
+    return searchAll(q) || 'Je n\'ai pas compris. Dites « aide » pour voir les questions possibles.';
   };
-  const bubble = m => { if (typeof m.a === 'object') return `<div class="card" style="margin:6px 0 6px 0;max-width:92%">${esc(m.a.t)}<div class="list" style="margin-top:6px">${m.a.links.map(([v, id, l]) => `<button class="item" data-act="go" data-v="${v}" data-id="${id}"><div class="grow"><b>${esc(l)}</b></div><span class="mut">›</span></button>`).join('')}</div></div>`; return `<div class="card" style="margin:6px 0;max-width:92%;white-space:pre-wrap">${esc(m.a)}</div>`; };
+  const bubble = m => { if (typeof m.a === 'object') return `<div class="card" style="margin:6px 0 6px 0;max-width:92%"><div style="white-space:pre-wrap">${esc(m.a.t)}</div><div class="list" style="margin-top:6px">${(m.a.links || []).map(([v, id, l]) => `<button class="item" data-act="go" data-v="${v}" data-id="${id}"><div class="grow"><b>${esc(l)}</b></div><span class="mut">›</span></button>`).join('')}</div></div>`; return `<div class="card" style="margin:6px 0;max-width:92%;white-space:pre-wrap">${esc(m.a)}</div>`; };
   App.views.aiask = () => ({
     title: 'Assistant questions', back: 'ai', nav: 'more',
-    html: hero('🗣️ Assistant questions', 'Écrivez ou dites votre question. Tout est calculé sur votre appareil, hors connexion.')
+    html: hero('🗣️ Assistant questions', 'Posez n\'importe quelle question sur l\'application : un client, son abonnement, une facture, un produit, l\'argent, ou une action à faire. Tout reste sur votre appareil, hors connexion.')
       + `<div id="ai_chat">${chat.length ? chat.map(m => `<div style="text-align:right"><span class="pill blue" style="display:inline-block;margin:8px 0 2px;white-space:normal;text-align:left">${esc(m.q)}</span></div>${bubble(m)}`).join('') : '<p class="mut">Dites « aide » pour voir des exemples.</p>'}</div>
-       <form id="ai_form" class="bar" style="margin-top:10px" onsubmit="return false"><input id="ai_q" class="inp" style="flex:1;min-width:0" placeholder="Ex. : Combien j'ai vendu ce mois ?" autocomplete="off"><button type="button" class="btn sec" data-act="ai_mic" title="Parler">🎤</button><button type="submit" class="btn" data-act="ai_send">Envoyer</button></form>
-       <div class="chips" style="flex-wrap:wrap;overflow:visible;margin-top:8px">${['Combien j\'ai vendu ce mois ?', 'Qui me doit de l\'argent ?', 'Abonnements qui expirent', 'Quoi commander ?', 'Prévision fin du mois'].map(x => `<button class="chip" data-act="ai_send" data-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>`
+       <form id="ai_form" class="bar" style="margin-top:10px" onsubmit="return false"><input id="ai_q" class="inp" style="flex:1;min-width:0" placeholder="Ex. : Abonnement de Marie, facture FAC-2026-0012…" autocomplete="off"><button type="button" class="btn sec" data-act="ai_mic" title="Parler">🎤</button><button type="submit" class="btn" data-act="ai_send">Envoyer</button></form>
+       <div class="chips" style="flex-wrap:wrap;overflow:visible;margin-top:8px">${['Combien j\'ai vendu ce mois ?', 'Qui me doit de l\'argent ?', 'Dernières factures', 'Abonnements qui expirent', 'Combien d\'abonnés actifs ?', 'Comment créer un devis ?', 'aide'].map(x => `<button class="chip" data-act="ai_send" data-q="${esc(x)}">${esc(x)}</button>`).join('')}</div>`
   });
   const ask = (q, spoken) => { q = String(q || '').trim(); if (!q) return; const a = App.aiAnswer(q); chat.push({ q, a }); if (chat.length > 30) chat.shift(); if (App.state.view === 'aiask') App.refresh(); else App.go('aiask'); setTimeout(() => { const e = document.getElementById('ai_q'); if (e) { e.scrollIntoView({ block: 'center' }); e.focus(); } }, 60);
     if (spoken && window.speechSynthesis && window.SpeechSynthesisUtterance) { try { const u = new SpeechSynthesisUtterance(typeof a === 'object' ? a.t : a); u.lang = 'fr-FR'; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {} } };
@@ -469,7 +633,7 @@
   App.views.ai = () => ({
     title: 'CISPOL AI', back: 'more', nav: 'more',
     html: hero('🤖 CISPOL AI', 'Vos assistants lisent vos factures, paiements, dépenses et stock, et vous disent ce qui compte. Tout est calculé ici : rien ne quitte votre appareil.')
-      + (App.canView('aiask') ? `<form id="ai_form" class="bar" style="margin:0 0 12px" onsubmit="return false"><input id="ai_q" class="inp" style="flex:1;min-width:0" placeholder="Posez une question… ex. : qui me doit ?" autocomplete="off"><button type="button" class="btn sec" data-act="ai_mic" title="Parler">🎤</button><button type="submit" class="btn" data-act="ai_send">➤</button></form>` : '')
+      + (App.canView('aiask') ? `<form id="ai_form" class="bar" style="margin:0 0 12px" onsubmit="return false"><input id="ai_q" class="inp" style="flex:1;min-width:0" placeholder="Posez une question : un client, une facture, un produit…" autocomplete="off"><button type="button" class="btn sec" data-act="ai_mic" title="Parler">🎤</button><button type="submit" class="btn" data-act="ai_send">➤</button></form>` : '')
       + `<div class="list">${App.aiGroups().map(g => `<button class="item" data-act="ai_group" data-g="${g.id}"><span class="ico avatar" style="background:linear-gradient(135deg,#6d28d9,#a78bfa)">${g.ico}</span><div class="grow"><b>${g.title}</b><small>${g.sub}</small></div><span class="mut">›</span></button>`).join('')}</div>`
   });
 })();
