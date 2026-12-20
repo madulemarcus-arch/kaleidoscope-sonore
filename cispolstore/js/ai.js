@@ -420,7 +420,14 @@
   App.aiAnswer = raw => {
     const q = norm(raw).trim(), money = App.can('finance'), noFin = 'Votre profil n\'a pas accès aux chiffres financiers.';
     if (!q) return 'Posez votre question.';
-    if (/^(aide|help|que sais|quoi demander|exemple)/.test(q)) return 'Je réponds à toutes les questions sur l\'application. Exemples :\n• Clients : « Abonnement de Marie », « Combien doit Paul ? », « Factures de Alpha », « Téléphone de Jean », « Paiements de Marie »\n• Factures : « Facture FAC-2026-0012 », « Dernières factures », « Paiements du jour »\n• Argent : « Combien j\'ai vendu ce mois ? », « Bénéfice du mois dernier », « Qui me doit de l\'argent ? », « Dépenses de la semaine »\n• Stock : « Prix du Kit Mini », « Stock des routeurs », « Quoi commander ? »\n• Abonnés : « Abonnements qui expirent », « Combien d\'abonnés actifs ? », « Matériel des abonnés »\n• Gestion : « Combien j\'ai en caisse ? », « Devis à relancer », « Anomalies », « Sauvegarde », « Clôture du mois », « Objectif du mois », « Taux de change »\n• Équipe : « Commissions des techniciens », « Installations à faire », « Livraisons en retard », « Fournisseurs », « Prix d\'achat en hausse »\n• Actions : « Nouvelle facture pour Marie », « Nouveau client », « Ouvre les devis »\n• Aide : « Comment créer un devis ? », « Où sont les contrats ? »\n\nChaque assistant a aussi sa propre barre de questions : posez-y une question sur son domaine, ou « quoi de neuf ? » pour un résumé.';
+    if (/^(aide|help|que sais|quoi demander|exemple)/.test(q)) return 'Je réponds à toutes les questions sur l\'application. Exemples :\n• Clients : « Abonnement de Marie », « Combien doit Paul ? », « Factures de Alpha », « Téléphone de Jean », « Paiements de Marie »\n• Factures : « Facture FAC-2026-0012 », « Dernières factures », « Paiements du jour »\n• Argent : « Combien j\'ai vendu ce mois ? », « Bénéfice du mois dernier », « Qui me doit de l\'argent ? », « Dépenses de la semaine »\n• Stock : « Prix du Kit Mini », « Stock des routeurs », « Quoi commander ? »\n• Abonnés : « Abonnements qui expirent », « Combien d\'abonnés actifs ? », « Matériel des abonnés »\n• Gestion : « Combien j\'ai en caisse ? », « Devis à relancer », « Anomalies », « Sauvegarde », « Clôture du mois », « Objectif du mois », « Budget du mois », « Et si j\'augmente mes prix de 10 % ? », « Taux de change »\n• Équipe : « Commissions des techniciens », « Installations à faire », « Livraisons en retard », « Fournisseurs », « Prix d\'achat en hausse », « Écarts d\'inventaire », « Vendeur du mois », « Messages à envoyer », « Meilleur jour de vente »\n• Actions : « Nouvelle facture pour Marie », « Nouveau client », « Ouvre les devis »\n• Aide : « Comment créer un devis ? », « Où sont les contrats ? »\n\nChaque assistant a aussi sa propre barre de questions : posez-y une question sur son domaine, ou « quoi de neuf ? » pour un résumé.';
+    if (/budget/.test(q) && !/^comment/.test(q) && App.canView('aibudget')) { if (!money) return noFin; const K = App.aiBudget(); return { t: !K.set.length ? `Aucun budget fixé. Dépenses de ${mname(K.r)} : ${$u(K.tot)}.` : `Budget de ${mname(K.r)} : ${$u(K.tot)} dépensés sur ${$u(K.totB)}.` + (K.over.length ? `\nDépassé : ${K.over.map(x => `${x.k} (${$u(x.s)} / ${$u(x.b)})`).join(', ')}.` : '') + (K.near.length ? `\nBientôt atteint : ${K.near.map(x => `${x.k} ${x.pc} %`).join(', ')}.` : '') + (!K.over.length && !K.near.length ? '\nTout est dans le budget. 👍' : ''), links: [['aibudget', '', 'Ouvrir le budget']] }; }
+    { const m = q.match(/^(et )?si (j |on )?(augmente|baisse|monte|diminue)[a-z]* (mes |les |le )?prix (de )?(-?\d+(?:[.,]\d+)?) ?(%|pour ?cent)/); if (m && App.canView('aisim')) { if (!money) return noFin; const p = (/baisse|diminue/.test(m[3]) ? -1 : 1) * parseFloat(m[6].replace(',', '.')), S = App.aiSim({ pid: '*', pct: p }); return { t: `Si vous ${p >= 0 ? 'augmentez' : 'baissez'} tous vos prix de ${Math.abs(p)} % (et vendez autant) : bénéfice d'environ ${$u(S.net)} par mois au lieu de ${$u(S.B.net)}, soit ${S.diff >= 0 ? '+' : ''}${$u(S.diff)} par mois.`, links: [['aisim', '', 'Ouvrir la simulation']] }; } }
+    if (/simulat|et si /.test(q) && App.canView('aisim')) return { t: 'Ouvrez « Et si… ? » : changez un prix, les ventes, les abonnés ou une dépense, et voyez l\'effet sur le bénéfice du mois. Exemple : « Et si j\'augmente mes prix de 10 % ? »', links: [['aisim', '', 'Ouvrir la simulation']] };
+    if (/messages? (a envoyer|prets?|whatsapp|du jour)|qui (dois je|faut il) (contacter|relancer|appeler)|a qui (ecrire|envoyer)/.test(q) && App.canView('aimsg')) { const M = App.aiMsgs().filter(x => !x.sent); return { t: M.length ? `${M.length} message(s) WhatsApp prêts :\n` + M.slice(0, 6).map(x => `• ${x.name || App.cname(x.c)} : ${x.what}`).join('\n') : 'Aucun message à envoyer aujourd\'hui. 👍', links: [['aimsg', '', 'Ouvrir les messages prêts']] }; }
+    if (/ecarts? d inventaire|pertes? (de|du|en) stock|\bvols?\b|manquants?|disparu|resultats? (de l|des) inventaire/.test(q) && !/^(comment|ou |ouvr|nouve|fai)/.test(q) && App.canView('aidrift')) { const K = App.aiDrift(), c = App.can('costs'); return { t: !K.C.length ? 'Aucun inventaire terminé sur 12 mois : faites un comptage du stock pour repérer les pertes.' : K.loss.length ? `${K.loss.length} produit(s) manquant(s) au comptage sur 12 mois${c ? ` (${$u(K.value)})` : ''} :\n` + K.loss.slice(0, 5).map(x => `• ${x.p.name} : −${App.nf(x.lossQ, 0)}${x.nL >= 2 ? ` (${x.nL} fois)` : ''}`).join('\n') : 'Aucun manquant aux inventaires. 👍', links: [['aidrift', '', 'Écarts d\'inventaire']] }; }
+    if (/meilleurs? (jour|moment|heure|mois)( de (la )?vente)?$|meilleurs? (jour|moment|heure) (pour|de) vend|quel jour (je|on) vend|heure de pointe|tendance/.test(q) && App.canView('aitrend')) { const K = App.aiTrend(); return { t: !K.n ? 'Pas encore assez de ventes pour voir des tendances.' : [K.bestD && `Meilleur jour : le ${K.bestD.n} (${K.bestD.c} vente(s) en 6 mois).`, K.worstD && K.worstD !== K.bestD && `Jour le plus calme : le ${K.worstD.n}.`, K.bestH && `Heure de pointe : ${K.bestH.h} h – ${K.bestH.h + 1} h.`, money && K.up !== null && `3 derniers mois : ${K.up >= 0 ? '+' : ''}${K.up} % par rapport aux 3 précédents.`].filter(Boolean).join('\n'), links: [['aitrend', '', 'Ouvrir les tendances']] }; }
+    if (/vendeur du mois|meilleur vendeur|equipe|qui (a|vend) (le )?plus|remises? (accordees|des vendeurs)/.test(q) && App.canView('aiteam')) { const K = App.aiTeam(); return { t: !K.multi ? 'Un seul profil utilise l\'application : créez un profil par personne pour suivre chacun.' : K.best ? `Vendeur du mois : ${K.best.name}, ${$u(K.best.sales)} sur ${K.best.n} facture(s).\n` + K.L.slice(0, 5).map(x => `• ${x.name} : ${$u(x.sales)}${x.nd ? `, remises ${$u(x.disc)}` : ''}`).join('\n') : 'Aucune vente enregistrée par les profils sur 30 jours.', links: [['aiteam', '', 'Ouvrir Équipe']] }; }
     if (/caisse|tresorerie|argent disponible|combien (j ai|il y a) en|ecart/.test(q) && !/comment|ouvre/.test(q) && App.canView('aicash')) { if (!money) return noFin; const K = App.aiCash(); return { t: `${K.cash ? `Caisse estimée : ${cur2(K.cash.e)} (comptée le ${App.fdate(K.cash.base.date)}).` : 'La caisse n\'a jamais été comptée.'} ${K.gaps.length ? K.gaps.length + ' écart(s) en 30 jours.' : 'Aucun écart en 30 jours.'}\nÀ payer : Starlink ${$u(K.sl)}, fonds en attente ${$u(K.dep)}. À recevoir : ${$u(K.inSubs + K.due)}.`, links: [['aicash', '', 'Ouvrir Caisse et trésorerie']] }; }
     if (/(devis|pro ?forma).*(relanc|reponse|attente|ouvert)|relanc.*(devis|pro ?forma)/.test(q) && App.canView('aiquotes')) { const D = App.aiQuotes(); return D.all.length ? { t: `${D.all.length} devis / pro forma en attente (${$u(D.tot)}), ${D.late.length} à relancer :`, links: D.all.slice(0, 6).map(x => ['aiquotes', '', `${x.name} · ${x.no} · ${$u(x.tot)} · ${x.age} j`]) } : 'Aucun devis ni pro forma en attente.'; }
     if (/anomali|suspect|controle|fraude|bizarre|anormal/.test(q) && App.canView('aicheck')) { const K = App.aiCheck(); return { t: K.n ? `${K.n} point(s) à vérifier : ${[K.dups.length && K.dups.length + ' doublon(s)', K.below.length && K.below.length + ' vente(s) sous le coût', K.disc.length && K.disc.length + ' grosse(s) remise(s)', K.delivered.length && K.delivered.length + ' livrée(s) non payée(s)', K.dels.length && K.dels.length + ' suppression(s)', K.night.length && K.night.length + ' action(s) de nuit', K.fails.length && K.fails.length + ' mauvais code(s)'].filter(Boolean).join(', ')}.` : 'Rien d\'anormal trouvé. 👍', links: [['aicheck', '', 'Ouvrir Contrôle et anomalies']] }; }
@@ -922,20 +929,183 @@
     M.items = M.items.concat(more).sort((a, b) => b.w - a.w); return M; }; }
   const GROUPS = [
     ['aimorning', '☀️', 'Aujourd\'hui', 'Ce qu\'il faut faire aujourd\'hui, le plus urgent en premier', [['aimorning', 'Aujourd\'hui']]],
-    ['money', '💰', 'Argent', 'Objectifs, caisse, chiffre d\'affaires, dépenses, bénéfices, prévisions, contrôle', [['aifin', 'Résumé'], ['aigoal', 'Objectifs'], ['aicash', 'Caisse'], ['aiexp', 'Dépenses'], ['aiprofit', 'Bénéfices'], ['aiforecast', 'Prévisions'], ['aidup', 'Doublons'], ['aicheck', 'Contrôle']]],
-    ['people', '👥', 'Clients', 'Fonds à payer, alertes e-mails, risques, devis à relancer, livraisons', [['airisk', 'Risques et alertes'], ['aiquotes', 'Devis à relancer'], ['aideliv', 'Livraisons'], ['aicom', 'Meilleurs clients']]],
+    ['money', '💰', 'Argent', 'Objectifs, caisse, budget, bénéfices, simulation, contrôle, équipe', [['aifin', 'Résumé'], ['aigoal', 'Objectifs'], ['aicash', 'Caisse'], ['aiexp', 'Dépenses'], ['aibudget', 'Budget'], ['aiprofit', 'Bénéfices'], ['aiforecast', 'Prévisions'], ['aisim', 'Et si… ?'], ['aidup', 'Doublons'], ['aicheck', 'Contrôle'], ['aiteam', 'Équipe']]],
+    ['people', '👥', 'Clients', 'Messages prêts, risques, devis à relancer, livraisons', [['airisk', 'Risques et alertes'], ['aimsg', 'Messages prêts'], ['aiquotes', 'Devis à relancer'], ['aideliv', 'Livraisons'], ['aicom', 'Meilleurs clients']]],
     ['subs', '📡', 'Abonnés', 'Expirations, fidélité, départs, matériel, techniciens', [['aisubs', 'Expirations'], ['aichurn', 'Fidélité et départs'], ['aigear', 'Matériel'], ['aitech', 'Techniciens']]],
-    ['aistock', '📦', 'Stock', 'Quoi commander, stock qui dort, fournisseurs et prix d\'achat', [['aistock', 'Stock'], ['aisupply', 'Fournisseurs']]],
-    ['airep', '📝', 'Rapport du mois', 'Clôture du mois, résumé rédigé à copier ou envoyer', [['airep', 'Rapport'], ['aiclose', 'Clôture du mois']]]
+    ['aistock', '📦', 'Stock', 'Quoi commander, stock qui dort, fournisseurs, écarts d\'inventaire', [['aistock', 'Stock'], ['aisupply', 'Fournisseurs'], ['aidrift', 'Écarts']]],
+    ['airep', '📝', 'Rapport du mois', 'Résumé rédigé, tendances, clôture du mois', [['airep', 'Rapport'], ['aitrend', 'Tendances'], ['aiclose', 'Clôture du mois']]]
   ];
+  const hbar = (pc, color) => `<div style="height:10px;border-radius:6px;background:var(--line,#e5e7eb);margin:4px 0 8px;overflow:hidden"><div style="height:100%;width:${Math.max(0, Math.min(100, pc))}%;background:${color || 'var(--orange,#d5522f)'}"></div></div>`;
+
+  // ---------- Budget: a monthly ceiling per expense category ----------
+  App.aiBudget = () => {
+    const r = month(0), t = App.today(), dim = +r[1].slice(8, 10), day = +t.slice(8, 10), B = App.db.settings.budgets || {}, spent = expCats(r), prev = expCats(month(1));
+    const cats = [...new Set(App.EXP_CATS.concat(Object.keys(spent), Object.keys(B)))];
+    const L = cats.map(k => { const b = +B[k] || 0, s = spent[k] || 0; return { k, b, s, prev: prev[k] || 0, pc: b ? Math.round(s / b * 100) : null, proj: s / day * dim }; }).filter(x => x.b || x.s);
+    const set = L.filter(x => x.b), over = set.filter(x => x.s > x.b), near = set.filter(x => x.s <= x.b && x.pc >= 80);
+    return { r, L: L.sort((a, b) => (b.pc ?? -1) - (a.pc ?? -1) || b.s - a.s), set, over, near, tot: L.reduce((a, x) => a + x.s, 0), totB: set.reduce((a, x) => a + x.b, 0), day, dim };
+  };
+  App.views.aibudget = () => {
+    const K = App.aiBudget(), edit = App.guard('ai_budget');
+    return {
+      title: 'Budget', back: 'ai', nav: 'more',
+      html: hero('🧾 Budget du mois', `${mname(K.r)} · ${$u(K.tot)} dépensés${K.totB ? ` sur ${$u(K.totB)} prévus` : ''}.`)
+        + (!K.set.length ? '<div class="empty">Aucun budget fixé. Donnez un plafond à chaque catégorie de dépenses (loyer, transport, salaires…) : CISPOL AI vous prévient avant de le dépasser.</div>' : '')
+        + (K.L.length ? card('Par catégorie', K.L.map(x => `<div style="margin:8px 0"><div class="spread"><span>${esc(x.k)}</span><b class="${x.b && x.s > x.b ? 'bad' : ''}">${$u(x.s)}${x.b ? ` / ${$u(x.b)}` : ''}</b></div>${x.b ? hbar(x.pc, x.s > x.b ? 'var(--bad,#dc2626)' : x.pc >= 80 ? 'var(--orange,#d5522f)' : 'var(--ok,#16a34a)') + `<small class="mut">${x.s > x.b ? `Dépassé de ${$u(x.s - x.b)}` : `Reste ${$u(x.b - x.s)}`}${x.proj > x.b && x.s <= x.b ? ` · à ce rythme ${$u(x.proj)} en fin de mois` : ''}</small>` : `<small class="mut">pas de budget · mois dernier ${$u(x.prev)}</small>`}</div>`).join('')) : '<div class="empty">Aucune dépense ce mois.</div>')
+        + (edit ? `<div class="bar" style="margin:6px 0 10px"><button class="btn" data-act="ai_budget" style="flex:1">🧾 ${K.set.length ? 'Modifier les budgets' : 'Fixer les budgets'}</button></div>` : '')
+        + tips([K.over.length && `${K.over.map(x => x.k).join(', ')} : budget dépassé. Reportez les dépenses non urgentes au mois prochain.`, K.near.length && `${K.near.map(x => `${x.k} (${x.pc} %)`).join(', ')} : bientôt au plafond.`, !K.set.length && K.L.length && 'Idée : prenez les dépenses du mois dernier comme budget de départ, puis baissez de 10 % là où c\'est possible.'])
+    };
+  };
+  App.actions.ai_budget = () => { const B = App.db.settings.budgets || {}, prev = expCats(month(1)), cats = [...new Set(App.EXP_CATS.concat(Object.keys(B)))];
+    App.modal('Budget par mois ($)', `<p class="mut" style="margin-top:0">Plafond de dépenses par mois pour chaque catégorie. Laissez vide pour ne pas suivre.</p>${cats.map((k, i) => App.f.num('bg_' + i, k, B[k] || '', `placeholder="${prev[k] ? 'mois dernier ' + Math.round(prev[k]) : 'Ex. 100'}"`)).join('')}`, () => { const o = {}; cats.forEach((k, i) => { const v = App.n('bg_' + i); if (v > 0) o[k] = v; }); App.db.settings.budgets = o; App.save(); App.refresh(); }); };
+
+  // ---------- Simulation "et si… ?" on the last 3 months ----------
+  let simP = { pid: '', pct: 0, vol: 0, lost: 0, gain: 0, cost: 0 };
+  App.aiSimBase = () => {
+    const r = last(90), f = fin(r), P = products(r), live3 = live(r);
+    let subM = 0; live3.forEach(i => i.lines.forEach(l => { if (/^abonnement/i.test(l.desc || '')) subM += App.usd(l.qty * (l.price - (l.cost || 0)), i.currency, i); }));
+    const act = App.aiSubs().active.length + App.aiSubs().grace.length, goods = P.reduce((a, x) => a + x.rev - x.cost, 0);
+    return { ca: f.ca / 3, margin: f.margin / 3, exp: f.exp / 3, net: f.net / 3, P, goods: goods / 3, perSub: act ? subM / 3 / act : 0, act };
+  };
+  App.aiSim = (o = simP) => {
+    const B = App.aiSimBase(), p = o.pid && o.pid !== '*' ? B.P.find(x => x.name === (App.prod(o.pid) || {}).name) : null;
+    const priceGain = o.pid === '*' ? B.P.reduce((a, x) => a + x.rev, 0) / 3 * (+o.pct || 0) / 100 : p ? p.rev / 3 * (+o.pct || 0) / 100 : 0;
+    const volGain = B.goods * (+o.vol || 0) / 100, subGain = ((+o.gain || 0) - (+o.lost || 0)) * B.perSub, cost = +o.cost || 0;
+    const net = B.net + priceGain + volGain + subGain - cost;
+    return { B, priceGain, volGain, subGain, cost, net, diff: net - B.net, any: !!(o.pct || o.vol || o.lost || o.gain || o.cost) };
+  };
+  App.views.aisim = () => {
+    const S = App.aiSim(), B = S.B, P = App.db.products.slice().sort((a, b) => a.name.localeCompare(b.name)), o = simP;
+    const line = (l, v) => Math.abs(v) > 0.004 ? row(l, `<span class="${v < 0 ? 'bad' : 'ok'}">${v > 0 ? '+' : ''}${$u(v)}</span>`) : '';
+    return {
+      title: 'Simulation', back: 'ai', nav: 'more',
+      html: hero('🧮 Et si… ?', 'Changez un chiffre : CISPOL AI calcule l\'effet sur votre bénéfice d\'un mois, à partir de vos 3 derniers mois.')
+        + card('Votre mois moyen (3 derniers mois)', row('Chiffre d\'affaires', $u(B.ca)) + row('Marge', $u(B.margin)) + row('Dépenses', $u(B.exp)) + row('Bénéfice net', `<span class="${B.net < 0 ? 'bad' : 'ok'}">${$u(B.net)}</span>`) + (B.act ? row('Marge par abonné et par mois', $u(B.perSub)) : ''))
+        + `<div class="card" style="margin-bottom:10px"><b style="font-size:16px">Vos changements</b>
+          ${App.f.sel('sm_pid', 'Changer le prix de', [['', '— Aucun produit —'], ['*', 'Tous les produits'], ...P.map(x => [x.id, x.name])], o.pid)}
+          <div class="row">${App.f.text('sm_pct', 'Prix : + ou − %', o.pct || '', 'inputmode="decimal" placeholder="Ex. 10 ou -5"')}${App.f.text('sm_vol', 'Ventes : + ou − %', o.vol || '', 'inputmode="decimal" placeholder="Ex. 20 ou -10"')}</div>
+          <div class="row">${App.f.num('sm_gain', 'Nouveaux abonnés', o.gain || '', 'placeholder="Ex. 5"')}${App.f.num('sm_lost', 'Abonnés perdus', o.lost || '', 'placeholder="Ex. 3"')}</div>
+          ${App.f.num('sm_cost', 'Nouvelle dépense par mois ($)', o.cost || '', 'placeholder="Ex. 200 (salaire, loyer…)"')}
+          <div class="bar" style="margin-top:8px"><button class="btn" data-act="ai_sim" style="flex:1">🧮 Calculer</button>${S.any ? '<button class="btn sec" data-act="ai_simreset">Effacer</button>' : ''}</div></div>`
+        + (S.any ? card(`Résultat : ${$u(S.net)} de bénéfice par mois`, line('Effet du prix', S.priceGain) + line('Effet du volume de ventes', S.volGain) + line('Effet des abonnés', S.subGain) + line('Nouvelle dépense', -S.cost) + row('Différence', `<span class="${S.diff < 0 ? 'bad' : 'ok'}">${S.diff > 0 ? '+' : ''}${$u(S.diff)}</span>`, `<small class="mut">${S.diff > 0 ? '+' : ''}${$u(S.diff * 12)} sur un an</small>`)) : '')
+        + tips([S.any && S.cost > 0 && B.perSub > 0 && `Pour payer cette dépense de ${$u(S.cost)}, il faut environ ${Math.ceil(S.cost / B.perSub)} abonné(s) de plus.`, S.any && S.diff < 0 && 'Ce changement fait baisser votre bénéfice : cherchez ce qui peut le compenser (prix, nouveaux abonnés, dépenses).', 'Le calcul suppose que vous vendez autant qu\'avant au nouveau prix : une forte hausse peut faire fuir des clients.'])
+    };
+  };
+  App.actions.ai_sim = () => { simP = { pid: App.v('sm_pid'), pct: App.n('sm_pct'), vol: App.n('sm_vol'), gain: Math.round(App.n('sm_gain')), lost: Math.round(App.n('sm_lost')), cost: App.n('sm_cost') }; App.refresh(); };
+  App.actions.ai_simreset = () => { simP = { pid: '', pct: 0, vol: 0, lost: 0, gain: 0, cost: 0 }; App.refresh(); };
+
+  // ---------- Équipe: what each profile did over 30 days (journal) ----------
+  App.aiTeam = () => {
+    const t = App.today(), from = App.addDays(t, -29), A = (App.db.audit || []).filter(e => e.date >= from && e.by), m = {};
+    const inv = txt => { const n = (txt.match(/facture (\S+)/) || [])[1]; return n && App.db.invoices.find(i => i.number === n); };
+    A.forEach(e => { const x = m[e.by] = m[e.by] || { name: e.by, role: e.role, sales: 0, n: 0, disc: 0, nd: 0, pays: 0, del: 0, edits: 0, last: '' };
+      if (e.date > x.last) x.last = e.date;
+      if (e.coll === 'invoices' && e.kind === 'add') { const i = inv(e.text || ''); if (i && App.live(i)) { x.n++; x.sales += val(i); const tot = App.usd(App.invTotal(i), i.currency, i); if (tot - val(i) > 0.004) { x.nd++; x.disc += tot - val(i); } } }
+      if (e.coll === 'payments' && e.kind === 'add') x.pays++;
+      if (e.kind === 'del') x.del++;
+      if (e.coll === 'payments' && e.kind === 'edit') x.edits++; });
+    const L = Object.values(m).sort((a, b) => b.sales - a.sales);
+    return { L, best: L.find(x => x.sales > 0), multi: App.multi() };
+  };
+  App.views.aiteam = () => {
+    const K = App.aiTeam();
+    return {
+      title: 'Équipe', back: 'ai', nav: 'more',
+      html: hero('👥 Équipe et vendeurs', 'Ce que chaque profil a fait ces 30 derniers jours, d\'après le journal d\'activité.')
+        + (!K.multi ? '<div class="empty">Un seul profil utilise l\'application. Créez un profil par personne (Plus → Profils) pour voir les ventes et les remises de chacun.</div>' : '')
+        + (K.best ? card('🏆 Vendeur du mois', `<p style="margin:4px 0"><b>${esc(K.best.name)}</b> : ${$u(K.best.sales)} sur ${K.best.n} facture(s).</p>`) : '')
+        + (K.L.length ? K.L.map(x => card(`${esc(x.name)} <small class="mut">${esc((App.ROLES[x.role] || {}).label || x.role || '')}</small>`, row('Ventes', `${$u(x.sales)}`, `<small class="mut">${x.n} facture(s)</small>`) + row('Remises accordées', x.nd ? `<span class="${x.disc > x.sales * 0.1 ? 'bad' : ''}">${$u(x.disc)}</span>` : '—', x.nd ? `<small class="mut">${x.nd} facture(s)</small>` : '') + row('Paiements saisis', x.pays) + row('Suppressions', x.del ? `<span class="bad">${x.del}</span>` : 0) + (x.edits ? row('Paiements modifiés', `<span class="bad">${x.edits}</span>`) : '') + row('Dernière activité', App.fdate(x.last)))).join('') : (K.multi ? '<div class="empty">Aucune activité enregistrée sur 30 jours.</div>' : ''))
+        + tips([K.L.filter(x => x.sales > 0 && x.disc > x.sales * 0.1).map(x => `${x.name} accorde beaucoup de remises (${$u(x.disc)}) : fixez une remise maximale.`)[0], K.L.some(x => x.del >= 3) && 'Plusieurs suppressions par un même profil : vérifiez dans Contrôle et le journal.', K.best && `Félicitez ${K.best.name} : un mot d'encouragement motive toute l'équipe.`])
+    };
+  };
+
+  // ---------- Messages prêts: today's WhatsApp messages, written in advance ----------
+  const sentM = new Set();
+  App.aiMsgs = () => {
+    const out = [], co = App.db.settings.company.name, S = App.aiSubs();
+    S.soon.filter(x => x.s.left <= 3).concat(S.grace).forEach(x => out.push({ k: 'sub', id: x.c.id, c: x.c, ic: '📡', what: x.s.status === 'sursis' ? 'Abonnement en sursis' : x.s.left === 0 ? 'Abonnement : fin aujourd\'hui' : `Abonnement : fin dans ${x.s.left} j`, phone: x.c.phone, msg: App.reminderText(x.c) }));
+    if (App.can('finance')) unpaid().filter(x => x.age >= 7).slice(0, 15).forEach(x => { const c = App.client(x.i.clientId); if (c) out.push({ k: 'inv', id: x.i.id, c, ic: '💰', what: `Impayé ${x.i.number} · ${$u(x.due)} · ${x.age} j`, phone: c.phone, msg: App.unpaidText(x.i, c) }); });
+    if (App.canView('aiquotes')) App.aiQuotes().late.forEach(x => out.push({ k: 'quote', id: x.x.id, c: x.c, name: x.name, ic: '📝', what: `${x.k === 'pro' ? 'Pro forma' : 'Devis'} ${x.no} · ${$u(x.tot)} · ${x.age} j`, phone: x.phone, msg: `Bonjour ${x.name}, je reviens vers vous au sujet de notre ${x.k === 'pro' ? 'pro forma' : 'devis'} ${x.no} (${$u(x.tot)}). Avez-vous pu y réfléchir ? Je reste disponible pour toute question. ${co}` }));
+    const t = App.today(); (App.db.deliveries || []).filter(d => !['done', 'failed'].includes(d.status) && (d.date || t) <= t).forEach(d => { const c = App.client(d.clientId); if (c) out.push({ k: 'deliv', id: d.id, c, ic: '🚚', what: `Livraison ${d.date < t ? 'en retard' : 'aujourd\'hui'}${d.items ? ' · ' + d.items : ''}`, phone: d.phone || c.phone, msg: `Bonjour ${App.cname(c)}, ${d.date < t ? 'nous nous excusons pour le retard : ' : ''}votre livraison${d.items ? ' (' + d.items + ')' : ''} est prévue aujourd'hui. Merci de nous confirmer votre présence${d.address ? ' à ' + d.address : ''}. ${co}` }); });
+    out.forEach(x => { x.key = x.k + ':' + x.id; x.sent = sentM.has(x.key) || (x.k === 'sub' && x.c.lastRemind === t); });
+    return out;
+  };
+  App.views.aimsg = () => {
+    const M = App.aiMsgs(), todo = M.filter(x => !x.sent), groups = [['sub', 'Abonnés'], ['inv', 'Impayés'], ['quote', 'Devis'], ['deliv', 'Livraisons']];
+    const it = x => `<div class="item" style="${x.sent ? 'opacity:.55' : ''}"><span class="ico">${x.ic}</span><div class="grow"><b>${esc(x.name || App.cname(x.c))}</b><small>${esc(x.what)}</small><small class="mut" style="display:block;white-space:normal">${esc(x.msg.slice(0, 110))}${x.msg.length > 110 ? '…' : ''}</small></div>${x.phone ? `<button class="btn sm${x.sent ? ' sec' : ''}" data-act="ai_msg" data-k="${x.key}">${x.sent ? '✓ ' : ''}💬</button>` : '<span class="mut">pas de n°</span>'}</div>`;
+    return {
+      title: 'Messages prêts', back: 'ai', nav: 'more',
+      html: hero('💬 Messages prêts', `${todo.length} message(s) WhatsApp à envoyer aujourd'hui, déjà écrits.`)
+        + (M.length ? groups.map(([k, l]) => { const g = M.filter(x => x.k === k); return g.length ? card(`${l} · ${g.filter(x => !x.sent).length} / ${g.length}`, `<div class="list">${g.map(it).join('')}</div>`) : ''; }).join('') : '<div class="empty">Aucun message à envoyer aujourd\'hui. 👍</div>')
+        + tips([todo.length && 'Touchez 💬 : WhatsApp s\'ouvre avec le message prêt, il ne reste qu\'à l\'envoyer. La ligne passe en gris une fois faite.', M.some(x => !x.phone) && 'Certains clients n\'ont pas de numéro : complétez leur fiche.', 'Les messages des abonnés se modifient dans Paramètres → Messages.'])
+    };
+  };
+  App.actions.ai_msg = d => { const x = App.aiMsgs().find(m => m.key === d.k); if (!x || !x.phone) return App.toast('Pas de numéro de téléphone');
+    window.open(App.waUrl(x.phone, x.msg), '_blank', 'noopener'); sentM.add(x.key);
+    if (x.c) { if (x.k === 'sub') x.c.lastRemind = App.today(); App.log(x.c.id, 'Message WhatsApp ouvert : ' + x.what); App.save(); } App.refresh(); };
+
+  // ---------- Écarts d'inventaire: products that are often short when counted ----------
+  App.aiDrift = () => {
+    const C = (App.db.counts || []).filter(c => c.status === 'done' && c.date >= App.addDays(App.today(), -365)), m = {};
+    C.forEach(c => (c.lines || []).forEach(l => { if (l.counted == null) return; const d = l.counted - l.theo; if (Math.abs(d) < 1e-9) return; const p = App.prod(l.pid); if (!p) return;
+      const x = m[l.pid] = m[l.pid] || { p, lossQ: 0, gainQ: 0, n: 0, nL: 0, last: '' }; x.n++; if (d < 0) { x.lossQ -= d; x.nL++; } else x.gainQ += d; if (c.date > x.last) x.last = c.date; }));
+    const L = Object.values(m).map(x => ({ ...x, value: x.lossQ * (+x.p.cost || 0) })).sort((a, b) => b.value - a.value || b.lossQ - a.lossQ);
+    return { C, L, loss: L.filter(x => x.lossQ > 0), repeat: L.filter(x => x.nL >= 2), value: L.reduce((a, x) => a + x.value, 0), last: C.reduce((a, c) => c.date > a ? c.date : a, '') };
+  };
+  App.views.aidrift = () => {
+    const K = App.aiDrift(), costs = App.can('costs'), age = K.last ? App.diff(K.last, App.today()) : null;
+    return {
+      title: 'Écarts d\'inventaire', back: 'ai', nav: 'more',
+      html: hero('🔍 Écarts d\'inventaire', `${K.C.length} inventaire(s) sur 12 mois${K.last ? ` · dernier le ${App.fdate(K.last)}` : ''}.`)
+        + (!K.C.length ? '<div class="empty">Aucun inventaire terminé sur 12 mois. Comptez votre stock (Stock → Inventaire) : CISPOL AI repérera les produits qui disparaissent.</div>' : '')
+        + (K.loss.length ? card(`📉 Manquants au comptage · ${K.loss.length}${costs ? ' · ' + $u(K.value) : ''}`, K.loss.slice(0, 10).map(x => row(`${esc(x.p.name)} <small class="mut">${x.nL} fois${x.nL >= 2 ? ' · <b class="bad">à surveiller</b>' : ''}</small>`, `−${App.nf(x.lossQ, 0)}`, costs ? `<small class="mut">${$u(x.value)}</small>` : '')).join('')) : (K.C.length ? card('✅ Aucun manquant', '<p class="mut" style="margin:0">Les comptages correspondent au stock attendu.</p>') : ''))
+        + (K.L.filter(x => x.gainQ > 0).length ? card('📈 En trop au comptage', K.L.filter(x => x.gainQ > 0).slice(0, 6).map(x => row(esc(x.p.name), `+${App.nf(x.gainQ, 0)}`)).join('') + '<p class="mut" style="margin:6px 0 0">Souvent une entrée de stock oubliée ou une vente saisie deux fois.</p>') : '')
+        + `<div class="bar" style="margin:6px 0 10px"><button class="btn" data-act="go" data-v="inventory" style="flex:1">📋 Faire un inventaire</button></div>`
+        + tips([K.repeat.length && `${K.repeat.map(x => x.p.name).slice(0, 3).join(', ')} manque(nt) à chaque comptage : rangez ces produits sous clé et vérifiez qui les sort.`, costs && K.value > 0 && `Les manquants représentent ${$u(K.value)} au prix d'achat sur 12 mois.`, age !== null && age > 45 && `Dernier inventaire il y a ${age} jours : un comptage par mois limite les pertes.`])
+    };
+  };
+
+  // ---------- Tendances: best days, hours, months ----------
+  App.aiTrend = () => {
+    const t = App.today(), I = App.db.invoices.filter(i => App.live(i) && i.date >= App.addDays(t, -179)), D = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+    const wd = D.map(n => ({ n, v: 0, c: 0 })), hr = Array.from({ length: 24 }, (_, h) => ({ h, v: 0, c: 0 }));
+    I.forEach(i => { const d = new Date(i.date + 'T12:00:00').getDay(); wd[d].v += val(i); wd[d].c++; if (i.ts) { const h = new Date(i.ts).getHours(); hr[h].v += val(i); hr[h].c++; } });
+    const months = [5, 4, 3, 2, 1, 0].map(k => { const r = month(k), f = fin(r); return { name: mname(r), short: ['janv', 'févr', 'mars', 'avr', 'mai', 'juin', 'juil', 'août', 'sept', 'oct', 'nov', 'déc'][+r[0].slice(5, 7) - 1], v: f.ca, n: live(r).length }; });
+    const moy = {}; App.db.invoices.filter(i => App.live(i)).forEach(i => { const k = +i.date.slice(5, 7) - 1; moy[k] = (moy[k] || 0) + val(i); });
+    const a3 = months.slice(3, 5).reduce((s, x) => s + x.v, 0) + months[2].v, b3 = months.slice(0, 2).reduce((s, x) => s + x.v, 0);
+    const bestD = wd.slice().sort((a, b) => b.v - a.v)[0], worstD = wd.filter(x => x.c).sort((a, b) => a.v - b.v)[0], bestH = hr.filter(x => x.c).sort((a, b) => b.c - a.c)[0];
+    const years = new Set(App.db.invoices.map(i => i.date.slice(0, 4))).size, bestM = Object.entries(moy).sort((a, b) => b[1] - a[1])[0];
+    return { n: I.length, wd, hr, months, bestD, worstD, bestH, bestM: bestM && years >= 1 && Object.keys(moy).length >= 6 ? MONTHS[+bestM[0]] : null, up: b3 > 0 ? Math.round(((months[3].v + months[4].v + months[5].v) - (months[0].v + months[1].v + months[2].v)) / Math.max(1, months[0].v + months[1].v + months[2].v) * 100) : null };
+  };
+  App.views.aitrend = () => {
+    const K = App.aiTrend(), money = App.can('finance'), mx = a => Math.max(1, ...a);
+    const bars = (L, lab, key) => { const m = mx(L.map(x => x[key])); return `<div style="display:flex;align-items:flex-end;gap:4px;height:110px;margin-top:8px">${L.map(x => `<div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%"><div title="${esc(lab(x))}" style="width:100%;background:linear-gradient(180deg,#a78bfa,#6d28d9);border-radius:5px 5px 0 0;height:${Math.round(x[key] / m * 90)}%;min-height:${x[key] ? 3 : 0}px"></div><small class="mut" style="font-size:11px;margin-top:3px">${esc(lab(x))}</small></div>`).join('')}</div>`; };
+    const k = money ? 'v' : 'c', hrs = K.hr.filter(x => x.h >= 6 && x.h <= 22);
+    return {
+      title: 'Tendances', back: 'ai', nav: 'more',
+      html: hero('📊 Tendances', 'Vos ventes des 6 derniers mois : quels jours, quelles heures, quels mois.')
+        + (!K.n ? '<div class="empty">Pas encore assez de ventes sur 6 mois pour voir des tendances.</div>' : '')
+        + (money ? card(`6 derniers mois${K.up !== null ? ` <span class="pill ${K.up >= 0 ? 'ok' : 'bad'}">${K.up >= 0 ? '▲ +' : '▼ '}${K.up} %</span>` : ''}`, bars(K.months, x => x.short, 'v') + K.months.slice(-3).map(x => row(x.name, $u(x.v), `<small class="mut">${x.n} facture(s)</small>`)).join('')) : '')
+        + (K.n ? card('Par jour de la semaine', bars([1, 2, 3, 4, 5, 6, 0].map(i => K.wd[i]), x => x.n.slice(0, 3), k) + (K.bestD && K.bestD[k] ? row('Meilleur jour', K.bestD.n, money ? `<small class="mut">${$u(K.bestD.v)}</small>` : `<small class="mut">${K.bestD.c} vente(s)</small>`) : '')) : '')
+        + (K.bestH ? card('Par heure', bars(hrs, x => String(x.h), 'c') + row('Heure de pointe', `${K.bestH.h} h – ${K.bestH.h + 1} h`, `<small class="mut">${K.bestH.c} vente(s)</small>`)) : '')
+        + tips([K.bestD && K.bestD.c && `Le ${K.bestD.n} est votre meilleur jour : soyez au complet ce jour-là et lancez vos promotions la veille.`, K.worstD && K.bestD && K.worstD !== K.bestD && `Le ${K.worstD.n} est le jour le plus calme : bon moment pour l'inventaire, les relances et les livraisons.`, K.bestH && `La plupart des ventes se font vers ${K.bestH.h} h : évitez les pauses à cette heure-là.`, K.up !== null && K.up < -10 && `Les ventes des 3 derniers mois baissent de ${-K.up} % : relancez les anciens clients et les devis.`, K.bestM && `Historiquement, ${K.bestM} est votre meilleur mois : préparez le stock à l'avance.`])
+    };
+  };
+  // Aujourd'hui: budget alerts
+  { const m2 = App.aiMorning; App.aiMorning = () => { const M = m2(); if (App.can('finance') && App.canView('aibudget')) { const K = App.aiBudget();
+      if (K.over.length) M.items.push({ ic: '🧾', t: 'Budget dépassé', d: K.over.map(x => `${x.k} : ${$u(x.s)} / ${$u(x.b)}`).join(', '), v: 'aibudget', w: 2 });
+      else if (K.near.length) M.items.push({ ic: '🧾', t: 'Budget bientôt atteint', d: K.near.map(x => `${x.k} ${x.pc} %`).join(', '), v: 'aibudget', w: 1 });
+      M.items.sort((a, b) => b.w - a.w); }
+    if (App.canView('aimsg')) { const n = App.aiMsgs().filter(x => !x.sent && x.phone).length; if (n >= 3) { M.items.push({ ic: '💬', t: 'Messages prêts à envoyer', d: `${n} message(s) WhatsApp déjà écrits`, v: 'aimsg', w: 1 }); M.items.sort((a, b) => b.w - a.w); } }
+    return M; }; }
   // ---------- A question bar inside each assistant, answering first within its own domain ----------
   const GQ = {
     aimorning: { ph: 'Une question sur la journée…', hint: 'aujourd hui', chips: ['Que dois-je faire aujourd\'hui ?', 'Paiements du jour', 'Livraisons à faire', 'Sécurité'] },
-    money: { ph: 'Une question sur l\'argent : ventes, caisse, dépenses…', hint: 'ce mois', chips: ['Combien j\'ai vendu ce mois ?', 'Bénéfice du mois', 'Combien j\'ai en caisse ?', 'Où en est mon objectif ?', 'Dépenses du mois', 'Quel est le taux ?'] },
-    people: { ph: 'Une question sur un client, un devis, une livraison…', hint: 'clients', chips: ['Qui me doit de l\'argent ?', 'Devis à relancer', 'Meilleurs clients', 'Livraisons en retard'] },
+    money: { ph: 'Une question sur l\'argent : ventes, caisse, dépenses…', hint: 'ce mois', chips: ['Combien j\'ai vendu ce mois ?', 'Bénéfice du mois', 'Combien j\'ai en caisse ?', 'Où en est mon objectif ?', 'Budget du mois', 'Et si j\'augmente mes prix de 10 % ?', 'Vendeur du mois', 'Quel est le taux ?'] },
+    people: { ph: 'Une question sur un client, un devis, une livraison…', hint: 'clients', chips: ['Messages à envoyer', 'Qui me doit de l\'argent ?', 'Devis à relancer', 'Meilleurs clients', 'Livraisons en retard'] },
     subs: { ph: 'Une question sur les abonnés, un abonnement, un technicien…', hint: 'abonnes', chips: ['Abonnements qui expirent', 'Combien d\'abonnés actifs ?', 'Qui risque de partir ?', 'Commissions des techniciens'] },
-    aistock: { ph: 'Une question sur un produit, le stock, un fournisseur…', hint: 'stock', chips: ['Quoi commander ?', 'Stock dormant', 'Prix d\'achat en hausse', 'Fournisseurs'] },
-    airep: { ph: 'Une question sur le mois…', hint: 'du mois', chips: ['Clôture du mois', 'Résumé du mois', 'Bénéfice du mois dernier'] }
+    aistock: { ph: 'Une question sur un produit, le stock, un fournisseur…', hint: 'stock', chips: ['Quoi commander ?', 'Stock dormant', 'Prix d\'achat en hausse', 'Écarts d\'inventaire', 'Fournisseurs'] },
+    airep: { ph: 'Une question sur le mois…', hint: 'du mois', chips: ['Clôture du mois', 'Résumé du mois', 'Meilleur jour de vente', 'Bénéfice du mois dernier'] }
   };
   const NOT = /^Je n'ai pas (compris|de réponse exacte)/;
   // short summary of a domain, for vague questions asked inside an assistant ("quoi de neuf ?", "un conseil ?")
