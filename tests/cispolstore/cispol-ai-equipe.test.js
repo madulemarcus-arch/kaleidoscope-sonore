@@ -60,7 +60,7 @@ const { chromium, devices } = require('playwright'); let f = 0; const ok = (n, c
   let T = await tabs('money'); ok('Argent: Objectifs tab second', T[1] === 'aigoal', T.join());
   T = await tabs('people'); ok('Clients: Livraisons tab', T.includes('aideliv'), T.join());
   T = await tabs('subs'); ok('Abonnés: Techniciens tab', T.includes('aitech'), T.join());
-  T = await tabs('aistock'); ok('Stock: Fournisseurs tab', T.join() === 'aistock,aisupply', T.join());
+  T = await tabs('aistock'); ok('Stock: Fournisseurs tab', T.join() === 'aistock,aisupply,aidrift', T.join());
   // questions
   const A = q => p.evaluate(q => { const a = App.aiAnswer(q); return typeof a === 'object' ? a.t + ' ¦ ' + (a.links || []).map(x => x[0] + ':' + x[2]).join(' ¦ ') : a; }, q);
   let a = await A('Où en est mon objectif du mois ?'); ok('question: objectif', /sur 99\D?999/.test(a) && /aigoal:/.test(a), a);

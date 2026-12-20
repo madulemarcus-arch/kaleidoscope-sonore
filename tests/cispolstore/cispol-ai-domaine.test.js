@@ -11,7 +11,7 @@ const { chromium, devices } = require('playwright'); let f = 0; const ok = (n, c
     App.createInvoice({ type: 'materiel', clientId: 'c2', date: d(40), currency: 'USD', payMode: 'Cash', lines: [{ desc: 'Routeur', qty: 1, price: 120, cost: 60 }] }, 20);
     App.save();
   });
-  const groups = { aimorning: 4, money: 6, people: 4, subs: 4, aistock: 4, airep: 3 };
+  const groups = { aimorning: 4, money: 8, people: 5, subs: 4, aistock: 5, airep: 4 };
   for (const [g, n] of Object.entries(groups)) {
     await p.evaluate(() => App.go('ai')); await p.waitForTimeout(150); await p.click(`#view [data-act=ai_group][data-g=${g}]`); await p.waitForTimeout(200);
     const box = await p.$('#view #ai_gform'), chips = await p.$$('#view [data-act=ai_gsend][data-q]');
