@@ -86,7 +86,7 @@ const { chromium, devices } = require('playwright'); let f = 0; const ok = (n, c
   ok('question: abonnement de X not caught by trends', !/Meilleur jour/.test(await ask('Quel jour expire l\'abonnement de Sami ?')));
   // placement
   const tabs = async g => { await p.evaluate(() => App.go('ai')); await p.waitForTimeout(150); await p.click(`#view [data-act=ai_group][data-g=${g}]`); await p.waitForTimeout(200); return p.$$eval('#view [data-act=ai_tab]', l => l.map(x => x.dataset.v)); };
-  let T = await tabs('money'); ok('Argent: budget, simulation, team tabs', ['aibudget', 'aisim', 'aiteam'].every(v => T.includes(v)) && T.length === 11, T.join());
+  let T = await tabs('money'); ok('Argent: budget, simulation, team tabs', ['aibudget', 'aisim', 'aiteam'].every(v => T.includes(v)) && T.length === 12, T.join());
   T = await tabs('people'); ok('Clients: messages tab second', T[1] === 'aimsg', T.join());
   T = await tabs('aistock'); ok('Stock: écarts tab', T.includes('aidrift'), T.join());
   T = await tabs('airep'); ok('Rapport: tendances tab', T.includes('aitrend'), T.join());

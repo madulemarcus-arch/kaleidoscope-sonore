@@ -46,7 +46,7 @@ const { chromium, devices } = require('playwright'); let f = 0; const ok = (n, c
   ok('briefing: no backup item once a backup is done', !/Faire une sauvegarde/.test(await p.textContent('#view')));
   // placement in the 6 assistants
   await p.evaluate(() => App.go('ai')); await p.waitForTimeout(200);
-  ok('hub still has 6 assistants', (await p.$$('#view [data-act=ai_group]')).length === 6);
+  ok('hub has 7 assistants', (await p.$$('#view [data-act=ai_group]')).length === 7);
   const tabs = async g => { await p.evaluate(() => App.go('ai')); await p.waitForTimeout(150); await p.click(`#view [data-act=ai_group][data-g=${g}]`); await p.waitForTimeout(200); return p.$$eval('#view [data-act=ai_tab]', l => l.map(x => x.dataset.v)); };
   let T = await tabs('money'); ok('Argent: Caisse and Contrôle tabs', T.includes('aicash') && T.includes('aicheck'), T.join());
   T = await tabs('people'); ok('Clients: Devis à relancer tab', T.includes('aiquotes'), T.join());

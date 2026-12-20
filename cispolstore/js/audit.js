@@ -54,7 +54,7 @@
     const db = App.db, cur = take();
     COLLS.forEach(c => { const prev = snap[c], now = cur[c], d = DESC[c];
       now.forEach((json, k) => { const o = JSON.parse(json);
-        if (!prev.has(k)) { try { push({ kind: c === 'payments' ? 'pay' : 'add', coll: c, text: c === 'payments' ? `a encaissé ${fm(o.amount, o.currency)} de ${cl(o.clientId)}${App.invoice(o.invoiceId) ? ' · ' + App.invoice(o.invoiceId).number : ''}` : c === 'slpays' ? `a reversé ${fm(o.amount, o.currency)} à Starlink` : 'a créé ' + d(o) }); } catch (e) {} return; }
+        if (!prev.has(k)) { try { push({ kind: c === 'payments' ? 'pay' : 'add', coll: c, ...(c === 'payments' ? { oid: o.id } : {}), text: c === 'payments' ? `a encaissé ${fm(o.amount, o.currency)} de ${cl(o.clientId)}${App.invoice(o.invoiceId) ? ' · ' + App.invoice(o.invoiceId).number : ''}` : c === 'slpays' ? `a reversé ${fm(o.amount, o.currency)} à Starlink` : 'a créé ' + d(o) }); } catch (e) {} return; }
         if (prev.get(k) === json) return;
         const before = JSON.parse(prev.get(k)), ch = changes(before, o, c); if (!ch.length) return;
         try {

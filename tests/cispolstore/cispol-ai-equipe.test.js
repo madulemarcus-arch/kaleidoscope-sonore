@@ -55,12 +55,12 @@ const { chromium, devices } = require('playwright'); let f = 0; const ok = (n, c
   ok('aujourd\'hui: no rate reminder once updated today', !/Mettre à jour le taux/.test(await p.textContent('#view')));
   // placement
   await p.evaluate(() => App.go('ai')); await p.waitForTimeout(200);
-  ok('hub still has 6 assistants', (await p.$$('#view [data-act=ai_group]')).length === 6);
+  ok('hub has 7 assistants', (await p.$$('#view [data-act=ai_group]')).length === 7);
   const tabs = async g => { await p.evaluate(() => App.go('ai')); await p.waitForTimeout(150); await p.click(`#view [data-act=ai_group][data-g=${g}]`); await p.waitForTimeout(200); return p.$$eval('#view [data-act=ai_tab]', l => l.map(x => x.dataset.v)); };
   let T = await tabs('money'); ok('Argent: Objectifs tab second', T[1] === 'aigoal', T.join());
   T = await tabs('people'); ok('Clients: Livraisons tab', T.includes('aideliv'), T.join());
   T = await tabs('subs'); ok('Abonnés: Techniciens tab', T.includes('aitech'), T.join());
-  T = await tabs('aistock'); ok('Stock: Fournisseurs tab', T.join() === 'aistock,aisupply,aidrift', T.join());
+  T = await tabs('aistock'); ok('Stock: Fournisseurs tab', T.join() === 'aistock,aiorder,aiprice,aisupply,aidrift', T.join());
   // questions
   const A = q => p.evaluate(q => { const a = App.aiAnswer(q); return typeof a === 'object' ? a.t + ' ¦ ' + (a.links || []).map(x => x[0] + ':' + x[2]).join(' ¦ ') : a; }, q);
   let a = await A('Où en est mon objectif du mois ?'); ok('question: objectif', /sur 99\D?999/.test(a) && /aigoal:/.test(a), a);
