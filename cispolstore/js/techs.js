@@ -7,7 +7,7 @@
   App.tech = id => App.db.technicians.find(t => t.id === id);
   App.techNames = () => App.db.technicians.filter(t => t.active !== false).map(t => t.name);
   App.techId = name => { const n = norm(name); const t = n && App.db.technicians.find(x => norm(x.name) === n); return t ? t.id : ''; };
-  const jobs = t => App.db.installs.filter(x => (x.techId && x.techId === t.id) || (!x.techId && norm(x.tech) === norm(t.name))).sort((a, b) => b.date.localeCompare(a.date));
+  const jobs = t => App.db.installs.filter(x => !x.planned && ((x.techId && x.techId === t.id) || (!x.techId && norm(x.tech) === norm(t.name)))).sort((a, b) => b.date.localeCompare(a.date));
   const CTYPES = [['none', 'Aucune'], ['pct', 'Pourcentage du prix de l\'installation'], ['fixed', 'Montant fixe par intervention ($)']];
   // commission of one job: frozen once paid, otherwise computed from the technician's current setting
   const comm = (t, x) => x.techPaid ? (x.techComm || 0) : t.ctype === 'pct' ? Math.round((x.price || 0) * (t.cval || 0)) / 100 : t.ctype === 'fixed' ? (t.cval || 0) : 0;
@@ -62,10 +62,10 @@
   // single window of the "Technicien" profile: own interventions + record a new installation
   App.views.mestaches = () => {
     const me = App.me() || {}, t = me.techId && App.tech(me.techId), name = t ? t.name : me.name;
-    const l = App.db.installs.filter(x => (t && x.techId === t.id) || norm(x.tech) === norm(name)).sort((a, b) => b.date.localeCompare(a.date));
-    const card = x => { const c = App.client(x.clientId), ad = (c && (c.installAddr || c.address)) || '', ph = c && c.phone;
-      return `<div class="card"><div class="spread"><b style="font-size:17px">${esc(App.cname(c))}</b><span class="mut">${App.fdate(x.date)}</span></div><p style="margin:8px 0 2px"><b>🔧 ${esc(x.kind)}</b></p>${ad ? `<p style="margin:2px 0">📍 ${esc(ad)}</p>` : ''}${x.obs ? `<p class="mut" style="margin:2px 0">📝 ${esc(x.obs)}</p>` : ''}
-        <div class="bar" style="margin-top:8px">${ph ? `<a class="btn sm sec" href="tel:${esc(String(ph).replace(/[^+\d]/g, ''))}" style="text-decoration:none">📞 Appeler</a>` : ''}${ad ? `<a class="btn sm sec" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ad)}" target="_blank" rel="noopener" style="text-decoration:none">🗺️ Itinéraire</a>` : ''}</div></div>`; };
+    const l = App.db.installs.filter(x => (t && x.techId === t.id) || norm(x.tech) === norm(name)).sort((a, b) => (b.planned ? 1 : 0) - (a.planned ? 1 : 0) || (a.planned ? a.date.localeCompare(b.date) : b.date.localeCompare(a.date)));
+    const card = x => { const ad = [App.instAddr(x), App.instZone(x)].filter(Boolean).join(', '), ph = App.instPhone(x), map = App.instMap(x);
+      return `<div class="card"><div class="spread"><b style="font-size:17px">${esc(App.instWho(x))}</b><span class="mut">${App.fdate(x.date)}${x.time ? ' ' + esc(x.time) : ''}</span></div><p style="margin:8px 0 2px"><b>${x.planned ? '📅' : '🔧'} ${esc(x.kind)}</b>${x.planned ? ' <span class="pill warn">prévue</span>' : ''}</p>${ad ? `<p style="margin:2px 0">📍 ${esc(ad)}</p>` : ''}${x.obs ? `<p class="mut" style="margin:2px 0">📝 ${esc(x.obs)}</p>` : ''}
+        <div class="bar" style="margin-top:8px">${ph ? `<a class="btn sm sec" href="tel:${esc(String(ph).replace(/[^+\d]/g, ''))}" style="text-decoration:none">📞 Appeler</a>` : ''}${map ? `<a class="btn sm sec" href="${esc(map)}" target="_blank" rel="noopener" style="text-decoration:none">🗺️ Itinéraire</a>` : ''}${x.planned ? `<button class="btn sm" data-act="instdone" data-id="${x.id}">✅ Faite</button>` : ''}</div></div>`; };
     return { title: 'Mes interventions', back: '', nav: 'more', html: `<div class="bar"><button class="btn" data-act="newinst" data-tech="${esc(name)}">+ Enregistrer une installation</button></div>${l.length ? l.map(card).join('') : '<div class="empty">Aucune intervention enregistrée pour le moment.</div>'}${App.soloFoot()}` };
   };
   App.actions.edittech = d => App.techForm(App.tech(d.id));

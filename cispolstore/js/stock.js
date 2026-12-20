@@ -176,33 +176,87 @@
   App.actions.delsup = d => { if (!App.confirm('Supprimer ce fournisseur ?')) return; const s = App.supplier(d.id); App.db.suppliers = App.db.suppliers.filter(x => x !== s); App.db.products.forEach(p => { if (p.supplierId === s.id) p.supplierId = ''; }); App.save(); App.go('suppliers', {}, true); };
 
   // ---------- Installations ----------
+  // An installation is recorded for a CISPOLstore client (clientId) or for anyone else (extName, extPhone):
+  // a client sent by another company (src: "UAC"…) or a private person. "planned" = booked, not done yet.
+  App.instClient = x => (x && x.clientId && App.client(x.clientId)) || null;
+  App.instWho = x => { const c = App.instClient(x); return c ? App.cname(c) : ((x && x.extName) || 'Client non nommé'); };
+  App.instPhone = x => (x && x.extPhone) || (App.instClient(x) || {}).phone || '';
+  App.instAddr = x => (x && x.addr) || (c => c ? (c.installAddr || c.address || '') : '')(App.instClient(x));
+  App.instQuarter = x => (x && x.quarter) || (App.instClient(x) || {}).quarter || '';
+  App.instCity = x => (x && x.city) || (App.instClient(x) || {}).city || '';
+  App.instZone = x => [App.instQuarter(x), App.instCity(x)].filter(Boolean).join(', ');
+  App.instSrc = x => (x && x.src) || (x && x.clientId ? 'CISPOLstore' : 'Non précisée');
+  App.instDone = x => !!x && !x.planned;
+  App.instMap = x => { const q = (x && x.gps) || [App.instAddr(x), App.instZone(x)].filter(Boolean).join(', '); return q ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) : ''; };
+  App.instSources = () => [...new Set(['CISPOLstore', ...App.db.installs.map(x => x.src).filter(Boolean)])];
+  const instItem = x => `<button class="item" data-act="instopen" data-id="${x.id}"><span class="avatar">${x.planned ? '📅' : '🔧'}</span><div class="grow"><b>${esc(App.instWho(x))}${App.instSrc(x) !== 'CISPOLstore' ? ` <span class="pill blue">${esc(App.instSrc(x))}</span>` : ''}</b><small>${App.fdate(x.date)}${x.time ? ' ' + esc(x.time) : ''} · ${esc(x.kind || 'Installation')}${App.instZone(x) ? ' · ' + esc(App.instZone(x)) : ''} · ${esc(x.tech || '—')}</small></div>${x.planned ? `<span class="pill ${x.date < App.today() ? 'bad' : 'warn'}">${x.date < App.today() ? 'en retard' : 'prévue'}</span>` : `<b>${App.fmt(x.price || 0)}</b>`}</button>`;
+  App.instItem = instItem;
   App.views.installs = () => {
-    const l = App.db.installs.slice().sort((a, b) => b.date.localeCompare(a.date));
+    const l = App.db.installs.slice().sort((a, b) => (b.planned ? 1 : 0) - (a.planned ? 1 : 0) || b.date.localeCompare(a.date));
     return {
       title: 'Installations', back: 'more', nav: 'more',
-      html: `<div class="bar"><button class="btn" data-act="newinst">+ Installation</button></div>` + (l.length ? `<div class="list">${l.map(x => `<button class="item" data-act="go" data-v="client" data-id="${x.clientId}" data-p='${JSON.stringify({ id: x.clientId, tab: 'inst' })}'><span class="avatar">🔧</span><div class="grow"><b>${esc(App.cname(App.client(x.clientId)))}</b><small>${App.fdate(x.date)} · ${esc(x.kind)} · ${esc(x.tech || '—')}</small></div><b>${App.fmt(x.price || 0)}</b></button>`).join('')}</div>` : '<div class="empty">Aucune installation enregistrée.</div>')
+      html: `<div class="bar"><button class="btn" data-act="newinst">+ Installation</button>${App.canView('aiinst') ? '<button class="btn sec" data-act="go" data-v="aiinst">🔧 Registre des installations</button>' : ''}</div>` + (l.length ? `<div class="list">${l.map(instItem).join('')}</div>` : '<div class="empty">Aucune installation enregistrée.</div>')
     };
   };
-  App.actions.newinst = d => App.installForm({ clientId: d.cid, tech: d.tech });
-  App.installForm = (pre = {}) => {
-    const cl = App.clientOpts('— Choisir —', ['gere', 'install', 'mat']); if (cl.length < 2) return App.toast("Créez d'abord un client");
-    const mats = [];
-    const draw = () => { $('mlist').innerHTML = mats.length ? mats.map((m, i) => `<div class="item"><div class="grow"><b>${esc(App.prod(m.pid).name)}</b></div><b>${m.qty} ${esc(App.prod(m.pid).unit === 'm' ? 'm' : '×')}</b><button type="button" class="btn sm del" data-act="rmmat" data-i="${i}">✕</button></div>`).join('') : '<small class="mut">Aucun matériel utilisé</small>'; };
+  App.actions.newinst = d => App.installForm(null, { clientId: d.cid, tech: d.tech });
+  App.actions.instopen = d => App.instDetail(d.id);
+  App.actions.instedit = d => { const x = App.db.installs.find(i => i.id === d.id); if (x) App.installForm(x); };
+  App.actions.instdone = d => { const x = App.db.installs.find(i => i.id === d.id); if (x) App.installForm(x, { done: true }); };
+  App.actions.instdel = d => {
+    const x = App.db.installs.find(i => i.id === d.id); if (!x || !App.confirm(`Supprimer l'installation de ${App.instWho(x)} du ${App.fdate(x.date)} ?${(x.materials || []).length ? ' Le matériel utilisé revient en stock.' : ''}`)) return;
+    (x.materials || []).forEach(m => App.prod(m.pid) && App.move({ pid: m.pid, qty: +m.qty, clientId: x.clientId || '', date: App.today(), note: 'Installation supprimée' }));
+    App.db.installs = App.db.installs.filter(i => i !== x); if (x.clientId) App.log(x.clientId, `Installation supprimée : ${x.kind || ''} du ${App.fdate(x.date)}`);
+    App.save(); App.close(); App.toast('Installation supprimée'); App.refresh();
+  };
+  App.instDetail = id => {
+    const x = App.db.installs.find(i => i.id === id); if (!x) return;
+    const ph = App.instPhone(x), map = App.instMap(x), kv = [['Client', App.instWho(x)], ['Entreprise d\'origine', App.instSrc(x)], ['Statut', x.planned ? (x.date < App.today() ? '📅 Prévue, en retard' : '📅 Prévue') : '✅ Faite'], ['Date', App.fdate(x.date) + (x.time ? ' à ' + x.time : '') + (x.guess ? ' (date à vérifier)' : '')], ['Type', x.kind], ['Technicien', x.tech], ['Téléphone', ph], ['Adresse', App.instAddr(x)], ['Quartier, ville', App.instZone(x)], ['Repère GPS', x.gps], ['N° de série du kit', x.serial || (App.instClient(x) || {}).serial], ['Compte Starlink', x.acc || (App.instClient(x) || {}).acc], ['Prix', x.price ? App.fmt(x.price) : ''], ['Facture', x.invoiceId && App.invoice(x.invoiceId) ? App.invoice(x.invoiceId).number : ''], ['Matériel', (x.materials || []).map(m => `${(App.prod(m.pid) || {}).name || '?'} × ${m.qty}`).join(', ')], ['Observations', x.obs]].filter(r => r[1]);
+    const lk = (h, t) => `<a class="btn sm sec" href="${esc(h)}" target="_blank" rel="noopener" style="text-decoration:none">${t}</a>`;
+    App.modal('Installation', `<dl class="kv">${kv.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+      <div class="bar" style="flex-wrap:wrap;margin-top:10px">${x.planned ? `<button type="button" class="btn sm" data-act="instdone" data-id="${x.id}">✅ Marquer faite</button>` : ''}<button type="button" class="btn sm sec" data-act="instedit" data-id="${x.id}">✏️ Modifier</button>${ph ? lk('tel:' + String(ph).replace(/[^+\d]/g, ''), '📞 Appeler') + lk(App.waUrl(ph, `Bonjour ${App.instWho(x)}, ${App.db.settings.company.name || 'CISPOLstore'} : ${x.planned ? `nous confirmons votre installation du ${App.fdate(x.date)}${x.time ? ' à ' + x.time : ''}.` : 'tout fonctionne bien depuis votre installation ?'}`), '💬 WhatsApp') : ''}${map ? lk(map, '🗺️ Itinéraire') : ''}${x.clientId && App.canView('client') ? `<button type="button" class="btn sm sec" data-act="go" data-v="client" data-id="${x.clientId}">👤 Fiche client</button>` : ''}${App.can('finance') ? `<button type="button" class="btn sm del" data-act="instdel" data-id="${x.id}">Supprimer</button>` : ''}</div>`);
+  };
+  App.installForm = (x, pre = {}) => {
+    if (x && !x.id) { pre = x; x = null; } // older call: App.installForm({ clientId })
+    const isNew = !x, was = x || {}, EXT = '__ext', wasPlan = !!was.planned;
+    const cl = App.clientOpts('— Choisir —', ['gere', 'install', 'mat']);
+    cl.splice(1, 0, [EXT, '➕ Autre client (UAC, autre entreprise…)']);
+    const mats = [], cid0 = isNew ? (pre.clientId || '') : (was.clientId || (was.extName ? EXT : ''));
+    const st0 = pre.done ? 'done' : isNew ? 'done' : (was.planned ? 'plan' : 'done'), matsOk = isNew || was.planned;
+    const draw = () => { const e = $('mlist'); if (e) e.innerHTML = mats.length ? mats.map((m, i) => `<div class="item"><div class="grow"><b>${esc(App.prod(m.pid).name)}</b></div><b>${m.qty} ${esc(App.prod(m.pid).unit === 'm' ? 'm' : '×')}</b><button type="button" class="btn sm del" data-act="rmmat" data-i="${i}">✕</button></div>`).join('') : '<small class="mut">Aucun matériel utilisé</small>'; };
     App.actions.rmmat = d => { mats.splice(+d.i, 1); draw(); };
-    App.modal("Nouvelle installation",
-      `${F.sel('f_c', 'Client', cl, pre.clientId || '')}<div class="row">${F.date('f_d', "Date d'installation", App.today())}${F.sel('f_k', "Type d'installation", ['Installation Starlink', 'Installation WiFi / réseau', 'Dépannage', 'Autre'], 'Installation Starlink')}</div>
-       <div class="row">${F.text('f_t', 'Technicien', pre.tech || '', 'list="techlist" autocomplete="off"' + (pre.tech ? ' readonly' : ''))}${F.list('techlist', App.techNames())}${F.num('f_p', "Prix de l'installation ($)", '')}</div>
-       <label class="l">Matériel utilisé (sort du stock)</label><div class="row"><select id="f_mp" style="flex:3">${App.opts(prodOpts(true))}</select><input id="f_mq" type="number" step="any" min="0" value="1" style="flex:1"><button type="button" class="btn sm" id="f_madd" style="flex:1">Ajouter</button></div><div id="mlist" class="list" style="margin-top:8px"></div>
-       ${F.area('f_o', 'Observations', '')}`,
+    App.modal(isNew ? 'Nouvelle installation' : pre.done ? 'Installation faite' : 'Modifier l\'installation',
+      `${F.sel('f_c', 'Client', cl, cid0)}
+       <div id="f_extb"><div class="row">${F.text('f_en', 'Nom du client', was.extName || '')}${F.text('f_ep', 'Téléphone', was.extPhone || '', 'type="tel" inputmode="tel"')}</div></div>
+       ${F.text('f_src', 'Entreprise d\'origine (qui envoie ce client)', was.src || '', 'list="srclist" autocomplete="off" placeholder="CISPOLstore, UAC, autre revendeur…"')}${F.list('srclist', App.instSources())}
+       <div class="row">${F.sel('f_st', 'Statut', [['done', '✅ Faite'], ['plan', '📅 Prévue']], st0)}${F.date('f_d', 'Date', pre.done && was.date > App.today() ? App.today() : (was.date || App.today()))}${F.text('f_h', 'Heure', was.time || '', 'type="time"')}</div>
+       <div class="row">${F.sel('f_k', "Type d'installation", ['Installation Starlink', 'Installation WiFi / réseau', 'Déplacement de kit', 'Dépannage', 'Maintenance', 'Autre'], was.kind || 'Installation Starlink')}${F.text('f_t', 'Technicien', was.tech || pre.tech || '', 'list="techlist" autocomplete="off"' + (pre.tech ? ' readonly' : ''))}${F.list('techlist', App.techNames())}</div>
+       ${F.text('f_ad', 'Adresse ou repère (avenue, n°, à côté de…)', was.addr || '')}
+       <div class="row">${F.text('f_qt', 'Quartier', was.quarter || '')}${F.text('f_ci', 'Ville / commune', was.city || '')}</div>
+       <div class="row" style="align-items:flex-end">${F.text('f_gps', 'Position GPS', was.gps || '', 'placeholder="-4.3250, 15.3222" inputmode="decimal"')}<button type="button" class="btn sm sec" id="f_gpsb" style="margin-bottom:10px">📍 Ma position</button></div>
+       <div class="row">${F.text('f_se', 'N° de série du kit', was.serial || '')}${F.text('f_ac', 'Compte Starlink', was.acc || '')}${F.num('f_p', "Prix ($)", was.price || '')}</div>
+       ${matsOk ? `<div id="f_matb"><label class="l">Matériel utilisé (sort du stock quand l'installation est faite)</label><div class="row"><select id="f_mp" style="flex:3">${App.opts(prodOpts(true))}</select><input id="f_mq" type="number" step="any" min="0" value="1" style="flex:1"><button type="button" class="btn sm" id="f_madd" style="flex:1">Ajouter</button></div><div id="mlist" class="list" style="margin-top:8px"></div></div>` : ''}
+       ${F.area('f_o', 'Observations', was.obs || '')}`,
       () => {
-        if (!App.v('f_c')) { App.toast('Choisissez un client'); return false; }
-        const inst = { id: App.uid(), clientId: App.v('f_c'), date: App.v('f_d') || App.today(), kind: App.v('f_k'), tech: App.v('f_t'), techId: App.techId(App.v('f_t')), price: App.n('f_p'), materials: mats.slice(), invoiceId: '', obs: App.v('f_o') };
-        mats.forEach(m => App.move({ pid: m.pid, qty: -m.qty, clientId: inst.clientId, date: inst.date, note: 'Installation' }));
-        App.db.installs.push(inst); App.log(inst.clientId, `Installation : ${inst.kind}${inst.tech ? ' (' + inst.tech + ')' : ''}`);
-        App.save(); App.toast('Installation enregistrée'); App.refresh();
+        const c = App.v('f_c'), ext = c === EXT, st = App.v('f_st'), date = App.v('f_d') || App.today();
+        if (!c) { App.toast('Choisissez un client'); return false; }
+        if (ext && !App.v('f_en')) { App.toast('Nom du client requis'); return false; }
+        if (st === 'done' && date > App.today()) { App.toast('Une installation faite ne peut pas être dans le futur : choisissez « Prévue »'); return false; }
+        const gps = App.v('f_gps').replace(/\s+/g, ' ').trim();
+        if (gps && !/^-?\d{1,2}(\.\d+)?\s*[,; ]\s*-?\d{1,3}(\.\d+)?$/.test(gps)) { App.toast('Position GPS : deux nombres, par exemple -4.3250, 15.3222'); return false; }
+        const o = isNew ? { id: App.uid(), invoiceId: '', materials: [] } : was;
+        Object.assign(o, { clientId: ext ? '' : c, extName: ext ? App.v('f_en') : '', extPhone: ext ? App.v('f_ep') : '', src: App.v('f_src'), planned: st === 'plan', date, time: App.v('f_h'), kind: App.v('f_k'), tech: App.v('f_t'), techId: App.techId(App.v('f_t')), addr: App.v('f_ad'), quarter: App.v('f_qt'), city: App.v('f_ci'), gps, serial: App.v('f_se'), acc: App.v('f_ac'), price: App.n('f_p'), obs: App.v('f_o') });
+        delete o.guess;
+        if (!o.planned && mats.length) { mats.forEach(m => App.move({ pid: m.pid, qty: -m.qty, clientId: o.clientId, date: o.date, note: 'Installation' })); o.materials = (o.materials || []).concat(mats); }
+        if (isNew) App.db.installs.push(o);
+        if (o.clientId) App.log(o.clientId, `${o.planned ? 'Installation prévue' : isNew || wasPlan ? 'Installation' : 'Installation modifiée'} : ${o.kind}${o.tech ? ' (' + o.tech + ')' : ''}`);
+        App.save(); App.toast(o.planned ? 'Installation prévue enregistrée' : 'Installation enregistrée'); App.refresh();
       });
-    $('f_madd').onclick = () => { const q = App.n('f_mq'); if (q > 0 && $('f_mp').value) { mats.push({ pid: $('f_mp').value, qty: q }); draw(); } };
-    draw();
+    const sync = () => { $('f_extb').hidden = $('f_c').value !== EXT; const mb = $('f_matb'); if (mb) mb.hidden = $('f_st').value !== 'done'; };
+    $('f_c').onchange = () => { sync(); const c = App.client($('f_c').value); if (c) [['f_ad', c.installAddr || c.address], ['f_qt', c.quarter], ['f_ci', c.city], ['f_se', c.serial], ['f_ac', c.acc]].forEach(([k, v]) => { if (v && !$(k).value) $(k).value = v; }); };
+    $('f_st').onchange = () => { sync(); if ($('f_st').value === 'done' && $('f_d').value > App.today()) $('f_d').value = App.today(); };
+    $('f_gpsb').onclick = () => { if (!navigator.geolocation) return App.toast('La position n\'est pas disponible sur cet appareil'); App.toast('📍 Recherche de la position…'); navigator.geolocation.getCurrentPosition(p => { $('f_gps').value = `${p.coords.latitude.toFixed(6)}, ${p.coords.longitude.toFixed(6)}`; App.toast('Position ajoutée'); }, () => App.toast('Position refusée ou introuvable : activez la localisation'), { enableHighAccuracy: true, timeout: 15000 }); };
+    const add = $('f_madd'); if (add) add.onclick = () => { const q = App.n('f_mq'); if (q > 0 && $('f_mp').value) { mats.push({ pid: $('f_mp').value, qty: q }); draw(); } };
+    sync(); draw(); if (isNew && cid0 && cid0 !== EXT) $('f_c').onchange();
   };
 
   // ---------- CSV ----------

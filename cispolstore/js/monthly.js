@@ -14,7 +14,7 @@
     const db = App.db, r = rangeOf(m), t = App.today(), f = App.finance(r), U = (n, c, r) => App.usd(n, c, r);
     const subLines = []; f.inv.forEach(i => i.lines.forEach(l => { if (!l.pid && /^abonnement/i.test(l.desc)) subLines.push({ amt: U(l.qty * l.price, i.currency, i), margin: U(l.qty * (l.price - (l.cost || 0)), i.currency, i) }); }));
     const matSales = f.inv.reduce((a, i) => a + i.lines.filter(l => l.pid).reduce((b, l) => b + U(l.qty * l.price, i.currency, i), 0), 0);
-    const inst = db.installs.filter(x => App.inRange(x.date, r)), pen = db.penalties.filter(p => p.paid && App.inRange(p.paid, r));
+    const inst = db.installs.filter(x => !x.planned && App.inRange(x.date, r)), pen = db.penalties.filter(p => p.paid && App.inRange(p.paid, r));
     const gere = db.clients.filter(c => c.type === 'gere').map(c => App.sub(c)).filter(Boolean), n = k => gere.filter(s => s.status === k).length;
     const open = db.invoices.filter(i => App.invDue(i) > 0.004), openMonth = open.filter(i => App.inRange(i.date, r));
     const exp = {}; db.expenses.filter(e => App.inRange(e.date, r)).forEach(e => { exp[e.cat] = (exp[e.cat] || 0) + U(e.amount, e.currency, e); });
