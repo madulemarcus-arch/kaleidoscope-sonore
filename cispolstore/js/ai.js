@@ -420,7 +420,13 @@
   App.aiAnswer = raw => {
     const q = norm(raw).trim(), money = App.can('finance'), noFin = 'Votre profil n\'a pas accès aux chiffres financiers.';
     if (!q) return 'Posez votre question.';
-    if (/^(aide|help|que sais|quoi demander|exemple)/.test(q)) return 'Je réponds à toutes les questions sur l\'application. Exemples :\n• Clients : « Abonnement de Marie », « Combien doit Paul ? », « Factures de Alpha », « Téléphone de Jean », « Paiements de Marie »\n• Factures : « Facture FAC-2026-0012 », « Dernières factures », « Paiements du jour »\n• Argent : « Combien j\'ai vendu ce mois ? », « Bénéfice du mois dernier », « Qui me doit de l\'argent ? », « Dépenses de la semaine »\n• Stock : « Prix du Kit Mini », « Stock des routeurs », « Quoi commander ? »\n• Abonnés : « Abonnements qui expirent », « Combien d\'abonnés actifs ? »\n• Actions : « Nouvelle facture pour Marie », « Nouveau client », « Ouvre les devis »\n• Aide : « Comment créer un devis ? », « Où sont les contrats ? »';
+    if (/^(aide|help|que sais|quoi demander|exemple)/.test(q)) return 'Je réponds à toutes les questions sur l\'application. Exemples :\n• Clients : « Abonnement de Marie », « Combien doit Paul ? », « Factures de Alpha », « Téléphone de Jean », « Paiements de Marie »\n• Factures : « Facture FAC-2026-0012 », « Dernières factures », « Paiements du jour »\n• Argent : « Combien j\'ai vendu ce mois ? », « Bénéfice du mois dernier », « Qui me doit de l\'argent ? », « Dépenses de la semaine »\n• Stock : « Prix du Kit Mini », « Stock des routeurs », « Quoi commander ? »\n• Abonnés : « Abonnements qui expirent », « Combien d\'abonnés actifs ? », « Matériel des abonnés »\n• Gestion : « Combien j\'ai en caisse ? », « Devis à relancer », « Anomalies », « Sauvegarde », « Clôture du mois »\n• Actions : « Nouvelle facture pour Marie », « Nouveau client », « Ouvre les devis »\n• Aide : « Comment créer un devis ? », « Où sont les contrats ? »';
+    if (/caisse|tresorerie|argent disponible|combien (j ai|il y a) en|ecart/.test(q) && !/comment|ouvre/.test(q) && App.canView('aicash')) { if (!money) return noFin; const K = App.aiCash(); return { t: `${K.cash ? `Caisse estimée : ${cur2(K.cash.e)} (comptée le ${App.fdate(K.cash.base.date)}).` : 'La caisse n\'a jamais été comptée.'} ${K.gaps.length ? K.gaps.length + ' écart(s) en 30 jours.' : 'Aucun écart en 30 jours.'}\nÀ payer : Starlink ${$u(K.sl)}, fonds en attente ${$u(K.dep)}. À recevoir : ${$u(K.inSubs + K.due)}.`, links: [['aicash', '', 'Ouvrir Caisse et trésorerie']] }; }
+    if (/(devis|pro ?forma).*(relanc|reponse|attente|ouvert)|relanc.*(devis|pro ?forma)/.test(q) && App.canView('aiquotes')) { const D = App.aiQuotes(); return D.all.length ? { t: `${D.all.length} devis / pro forma en attente (${$u(D.tot)}), ${D.late.length} à relancer :`, links: D.all.slice(0, 6).map(x => ['aiquotes', '', `${x.name} · ${x.no} · ${$u(x.tot)} · ${x.age} j`]) } : 'Aucun devis ni pro forma en attente.'; }
+    if (/anomali|suspect|controle|fraude|bizarre|anormal/.test(q) && App.canView('aicheck')) { const K = App.aiCheck(); return { t: K.n ? `${K.n} point(s) à vérifier : ${[K.dups.length && K.dups.length + ' doublon(s)', K.below.length && K.below.length + ' vente(s) sous le coût', K.disc.length && K.disc.length + ' grosse(s) remise(s)', K.delivered.length && K.delivered.length + ' livrée(s) non payée(s)', K.dels.length && K.dels.length + ' suppression(s)', K.night.length && K.night.length + ' action(s) de nuit', K.fails.length && K.fails.length + ' mauvais code(s)'].filter(Boolean).join(', ')}.` : 'Rien d\'anormal trouvé. 👍', links: [['aicheck', '', 'Ouvrir Contrôle et anomalies']] }; }
+    if (/materiel des abonnes|numero de serie|n de serie|sans serie|sans compte starlink|kits? (des|chez les) abonnes/.test(q) && App.canView('aigear')) { const K = App.aiGear(); return { t: `${K.G.length} abonné(s) : ${K.noAcc.length} sans compte Starlink, ${K.noSer.length} sans n° de série${K.dup.length ? `, ${K.dup.length} n° de série en double` : ''}.`, links: [['aigear', '', 'Ouvrir Matériel des abonnés']] }; }
+    if (/securite|sauvegarde|backup/.test(q) && !/^(comment|ou )/.test(q)) { const S = App.aiSecurity(); return S.length ? { t: 'À faire pour la sécurité :\n' + S.map(x => `• ${x.t} : ${x.d}`).join('\n'), links: S.filter(x => App.canView(x.v)).slice(0, 3).map(x => [x.v, '', x.t]) } : 'Sécurité et sauvegarde : tout est en ordre. 👍'; }
+    if (/cloture du mois|cloturer le mois|fermer le mois|fin de mois.*(verif|pret)/.test(q) && App.canView('aiclose')) { const K = App.aiClose(0); return { t: `Clôture de ${mname(K.r)} : ${K.done} sur ${K.items.length} points en ordre.\n` + K.items.filter(x => !x.ok).map(x => `• ${x.t} : ${x.d}`).join('\n'), links: [['aiclose', '', 'Ouvrir la clôture du mois']] }; }
     const sm = smart(q); if (sm) return sm;
     const find = q.match(/(cherche|trouve|recherche|client|numero de)\s+(.{2,})$/);
     if (find && !/(meilleur|qui|combien)/.test(q)) {
@@ -611,13 +617,170 @@
   App.actions.ai_briefauto = () => { App.db.settings.briefAuto = App.db.settings.briefAuto === false; App.save(); App.toast(App.db.settings.briefAuto ? 'Le briefing s\'ouvrira à la première ouverture de chaque jour' : 'Le briefing ne s\'ouvrira plus tout seul'); App.refresh(); };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) App.briefShow(); });
   // ---------- 6 assistants: the former ones become tabs of a group ----------
+  // ---------- Caisse et trésorerie ----------
+  const cur2 = o => [['USD', o.USD], ['CDF', o.CDF]].filter(([, v]) => Math.abs(+v || 0) > 0.004).map(([c, v]) => App.fmt(v, c)).join(' + ') || '0 $';
+  const dayList = (a, b) => { const out = []; for (let d = a; d <= b; d = App.addDays(d, 1)) out.push(d); return out; };
+  // days with money movements but no daily closing, between a and b
+  const unclosed = (a, b) => { const L = App.ledger(), had = new Set(L.filter(r => r.date >= a && r.date <= b).map(r => r.date)), cl = new Set((App.db.closings || []).map(c => c.date)); return dayList(a, b).filter(d => had.has(d) && !cl.has(d)); };
+  App.aiCash = () => {
+    const t = App.today(), C = (App.db.caisse || []).slice().sort((a, b) => b.date.localeCompare(a.date) || b.ts - a.ts), base = C[0], L = App.ledger();
+    let cash = null;
+    if (base) { const e = { USD: +base.usd || 0, CDF: +base.cdf || 0 }; L.filter(r => r.mode === 'Cash' && r.date > base.date).forEach(r => { e[r.cur] = (e[r.cur] || 0) + (r.kind === 'in' ? r.amt : -r.amt); }); cash = { base, e, age: App.diff(base.date, t) }; }
+    const from = App.addDays(t, -30);
+    const gaps = C.filter(x => x.date >= from && x.diff).map(x => ({ date: x.date, diff: x.diff, by: x.by, what: 'Comptage de caisse' }))
+      .concat((App.db.closings || []).filter(x => x.date >= from && x.diff).map(x => ({ date: x.date, diff: x.diff, by: x.by, what: 'Clôture du jour' }))).sort((a, b) => b.date.localeCompare(a.date));
+    const r0 = month(0), modes = {};
+    L.filter(r => App.inRange(r.date, r0)).forEach(r => { const m = modes[r.mode] = modes[r.mode] || { in: 0, out: 0 }; m[r.kind] += r.usd; });
+    const sl = App.slDue ? App.slDue() : 0, dep = App.depHeldUsd ? App.depHeldUsd() : 0, depSoon = App.canView('deposits') ? App.aiDepDue().filter(x => x.left !== null && x.left <= 7) : [];
+    const S = subs().filter(x => App.diff(t, x.s.end) >= 0 && App.diff(t, x.s.end) <= 7), inSubs = S.reduce((a, x) => a + (+x.c.price || 0), 0), due = unpaid().reduce((a, x) => a + x.due, 0);
+    return { cash, gaps, modes, sl, dep, depSoon, inSubs, nSubs: S.length, due, open: unclosed(App.addDays(t, -7), App.addDays(t, -1)) };
+  };
+  App.views.aicash = () => {
+    const K = App.aiCash(), m = Object.entries(K.modes).sort((a, b) => b[1].in - a[1].in);
+    return {
+      title: 'Caisse et trésorerie', back: 'ai', nav: 'more',
+      html: hero('💵 Caisse et trésorerie', 'L\'argent disponible, les écarts de caisse et ce qu\'il faudra payer bientôt.')
+        + card('Caisse (espèces)', K.cash ? row('Caisse estimée maintenant', cur2(K.cash.e)) + row('Dernier comptage', `${cur2({ USD: K.cash.base.usd, CDF: K.cash.base.cdf })} le ${App.fdate(K.cash.base.date)}`, K.cash.age > 3 ? `<span class="pill warn">il y a ${K.cash.age} j</span>` : '') : '<p class="mut" style="margin:4px 0">Aucun comptage noté : comptez la caisse pour que l\'application suive les espèces.</p>')
+          .replace(/<\/div><\/div>$/, `<div class="bar" style="margin-top:8px"><button class="btn sm" data-act="caisse_set">✏️ Noter le montant en caisse</button>${App.canView('daily') ? '<button class="btn sm sec" data-act="go" data-v="daily">🌙 Clôture du jour</button>' : ''}</div></div></div>`)
+        + card(`Écarts de caisse (30 jours) · ${K.gaps.length}`, K.gaps.length ? K.gaps.slice(0, 8).map(g => row(`${App.fdate(g.date)} · ${g.what}${g.by ? ' · ' + esc(g.by) : ''}`, cur2(g.diff), `<span class="pill ${Object.values(g.diff).some(v => v < 0) ? 'bad' : 'warn'}">${Object.values(g.diff).some(v => v < 0) ? 'manque' : 'en trop'}</span>`)).join('') : '<p class="mut" style="margin:4px 0">Aucun écart : la caisse correspond à ce qui était attendu. 👍</p>')
+        + card('Ce mois, par mode de paiement', m.length ? m.map(([k, v]) => row(esc(k), $u(v.in - v.out), `<small class="mut">+${$u(v.in)} / −${$u(v.out)}</small>`)).join('') : '<p class="mut" style="margin:4px 0">Aucun mouvement ce mois.</p>')
+        + card('À payer bientôt', row('Dû à Starlink', $u(K.sl)) + row('Fonds en attente (à payer pour les clients)', $u(K.dep)) + (K.depSoon.length ? row('Dont à payer dans 7 jours', K.depSoon.length + ' dépôt(s)') : ''))
+        + card('À recevoir bientôt', row(`Renouvellements dans 7 jours (${K.nSubs})`, $u(K.inSubs)) + row('Impayés à encaisser', $u(K.due)))
+        + (K.open.length ? card(`Journées non clôturées · ${K.open.length}`, K.open.map(d => row(App.fdate(d), '<span class="pill warn">à clôturer</span>')).join('')) : '')
+        + tips([!K.cash && 'Notez le montant en caisse aujourd\'hui : ensuite l\'application calcule la caisse toute seule.', K.cash && K.cash.age > 3 && `La caisse n'a pas été comptée depuis ${K.cash.age} jours : comptez-la pour repérer un écart tôt.`, K.gaps.some(g => Object.values(g.diff).some(v => v < 0)) && 'Il y a eu des manques en caisse : vérifiez qui tenait la caisse ces jours-là (Journal d\'activité).', K.open.length && `${K.open.length} journée(s) sans clôture cette semaine : faites la clôture chaque soir.`, K.sl > 0.004 && `Pensez à reverser ${$u(K.sl)} à Starlink.`])
+    };
+  };
+
+  // ---------- Devis et pro forma à relancer ----------
+  App.aiQuotes = () => {
+    const t = App.today(), cn = x => x.clientId ? App.client(x.clientId) : null;
+    const Q = (App.db.quotes || []).filter(q => q.status === 'open').map(q => ({ k: 'quote', x: q, no: q.no, c: cn(q), name: q.clientId ? App.cname(cn(q)) : (q.name || 'Client de passage'), phone: (cn(q) || {}).phone || q.phone || '', tot: App.usd(App.quoteTotal(q), q.currency, q), age: App.diff(q.date, t), exp: q.until && q.until < t }));
+    const P = (App.db.proformas || []).filter(p => p.status === 'open').map(p => ({ k: 'pro', x: p, no: p.number, c: cn(p), name: App.cname(cn(p)), phone: (cn(p) || {}).phone || '', tot: App.usd(App.invTotal(p), p.currency, p), age: App.diff(p.date, t) }));
+    const all = Q.concat(P).sort((a, b) => b.age - a.age);
+    return { all, late: all.filter(x => x.age >= 3), tot: all.reduce((a, x) => a + x.tot, 0) };
+  };
+  App.views.aiquotes = () => {
+    const D = App.aiQuotes(), co = App.db.settings.company.name;
+    const qc = x => { const msg = `Bonjour ${x.c ? first(x.c) : x.name}, c'est ${co}. Avez-vous pu regarder notre ${x.k === 'quote' ? 'devis' : 'pro forma'} ${x.no} (${$u(x.tot)}) ? Nous restons disponibles pour toute question ou pour l'ajuster.`, w = x.phone ? App.waUrl(x.phone, msg) : '';
+      return `<div class="card" style="margin:8px 0;padding:12px"><button class="item" data-act="${x.k === 'quote' ? 'quote_open' : 'pro_open'}" data-id="${x.x.id}" style="padding:0;border:0;background:none;width:100%"><div class="grow"><b>${esc(x.name)} · ${esc(x.no)}</b><small>${$u(x.tot)} · ${x.k === 'quote' ? 'devis' : 'pro forma'} du ${App.fdate(x.x.date)} · il y a ${x.age} j</small></div><span class="pill ${x.exp ? 'bad' : x.age >= 7 ? 'warn' : 'ok'}">${x.exp ? 'Expiré' : x.age >= 3 ? 'À relancer' : 'Récent'}</span></button>
+        <div class="bar" style="margin-top:8px;flex-wrap:wrap">${x.phone ? `<a class="btn sm sec" href="tel:${esc(tel(x.phone))}" style="text-decoration:none">📞 Appeler</a>` : ''}${w ? `<a class="btn sm sec" href="${w}" target="_blank" rel="noopener" style="text-decoration:none">💬 WhatsApp</a>` : ''}<button class="btn sm sec" data-act="${x.k === 'quote' ? 'quote_open' : 'pro_open'}" data-id="${x.x.id}">📝 Ouvrir</button></div></div>`; };
+    return {
+      title: 'Devis à relancer', back: 'ai', nav: 'more',
+      html: hero('📝 Devis et pro forma à relancer', 'Les propositions envoyées sans réponse, la plus ancienne en premier, avec le message déjà écrit.')
+        + card('En attente', row('Devis et pro forma ouverts', D.all.length) + row('Valeur totale', $u(D.tot)) + row('À relancer (3 jours et plus)', D.late.length))
+        + (D.all.length ? D.all.map(qc).join('') : '<div class="empty">Aucun devis ni pro forma en attente.</div>')
+        + tips([D.late.length && `${D.late.length} proposition(s) attendent depuis 3 jours ou plus : un message aujourd'hui peut les transformer en facture.`, D.all.some(x => x.exp) && 'Des devis ont dépassé leur date de validité : refaites-les avec les prix du jour avant de relancer.'])
+    };
+  };
+
+  // ---------- Contrôle et anomalies (administrator) ----------
+  App.aiCheck = () => {
+    const t = App.today(), r90 = last(90), from30 = App.addDays(t, -30), A = (App.db.audit || []).filter(e => e.date >= from30);
+    const below = []; live(r90).forEach(i => i.lines.forEach(l => { if (l.pid && +l.cost > 0 && +l.price < +l.cost) below.push({ i, l }); }));
+    const disc = live(r90).filter(i => +i.agreed > 0 && +i.agreed < App.invTotal(i) * 0.85).map(i => ({ i, pct: Math.round((1 - i.agreed / App.invTotal(i)) * 100) }));
+    const dels = A.filter(e => e.kind === 'del' && ['invoices', 'payments', 'expenses', 'deposits', 'clients', 'products'].includes(e.coll));
+    const payEdits = A.filter(e => e.kind === 'edit' && e.coll === 'payments');
+    const night = A.filter(e => e.t && (e.t >= '22:00' || e.t < '05:00') && e.kind !== 'login' && e.kind !== 'sec');
+    const fails = A.filter(e => e.kind === 'sec' && e.fail && e.date >= App.addDays(t, -7));
+    const delivered = (App.db.deliveries || []).filter(d => d.status === 'done' && d.collect).map(d => ({ d, i: App.invoice(d.invoiceId) })).filter(x => x.i && App.invDue(x.i) > 0.004);
+    const future = App.db.invoices.filter(i => i.date > t);
+    const noInv = App.db.payments.filter(p => !p.invoiceId && p.date >= from30);
+    const dups = App.aiDups();
+    const n = below.length + disc.length + dels.length + payEdits.length + night.length + fails.length + delivered.length + future.length + dups.length;
+    return { below, disc, dels, payEdits, night, fails, delivered, future, noInv, dups, n };
+  };
+  App.views.aicheck = () => {
+    const K = App.aiCheck(), byWho = l => { const m = {}; l.forEach(e => { m[e.by] = (m[e.by] || 0) + 1; }); return Object.entries(m).sort((a, b) => b[1] - a[1]).map(([w, k]) => `${esc(w)} (${k})`).join(', '); };
+    const lnk = (v, id, l, s) => `<button class="item" data-act="go" data-v="${v}" data-id="${id || ''}"><div class="grow"><b>${esc(l)}</b>${s ? `<small>${esc(s)}</small>` : ''}</div><span class="mut">›</span></button>`;
+    const sec = (title, l, f, more) => l.length ? card(`${title} · ${l.length}`, `<div class="list">${l.slice(0, 6).map(f).join('')}</div>${more || ''}`) : '';
+    const ev = e => `<div class="item"><div class="grow"><b>${esc(e.by || '—')} ${esc(e.text || '')}</b><small>${App.fdate(e.date)}${e.t ? ' à ' + e.t : ''}</small></div></div>`;
+    return {
+      title: 'Contrôle et anomalies', back: 'ai', nav: 'more',
+      html: hero('🔎 Contrôle et anomalies', 'Ce qui sort de l\'ordinaire dans les ventes, la caisse et le journal d\'activité. Visible seulement par l\'administrateur.')
+        + (K.n ? '' : '<div class="empty">Rien d\'anormal trouvé. 👍</div>')
+        + sec('Paiements en double possibles', K.dups, g => lnk('aidup', '', `${g.length || ''} paiements semblables`, 'Ouvrez « Doublons » pour vérifier'))
+        + sec('Fausses connexions (7 jours)', K.fails, ev)
+        + sec('Vendus sous le prix de revient (90 jours)', K.below, x => lnk('invoice', x.i.id, `${x.i.number} · ${x.l.desc || (App.prod(x.l.pid) || {}).name}`, `vendu ${App.fmt(x.l.price, x.i.currency)} · coût ${App.fmt(x.l.cost, x.i.currency)} · ${App.cname(App.client(x.i.clientId))}`))
+        + sec('Grosses remises (plus de 15 %, 90 jours)', K.disc, x => lnk('invoice', x.i.id, `${x.i.number} · −${x.pct} %`, `${App.cname(App.client(x.i.clientId))} · ${App.fmt(App.invTotal(x.i), x.i.currency)} → ${App.fmt(x.i.agreed, x.i.currency)}`))
+        + sec('Livrées mais pas encaissées', K.delivered, x => lnk('invoice', x.i.id, `${x.i.number} · reste ${App.fmt(App.invDue(x.i), x.i.currency)}`, `${App.cname(App.client(x.i.clientId))} · livrée le ${App.fdate(x.d.doneAt)}`))
+        + sec('Suppressions (30 jours)', K.dels, ev, `<p class="mut" style="margin:6px 0 0">Par : ${byWho(K.dels)}</p>`)
+        + sec('Paiements modifiés (30 jours)', K.payEdits, ev)
+        + sec('Activité de nuit, entre 22 h et 5 h (30 jours)', K.night, ev, `<p class="mut" style="margin:6px 0 0">Par : ${byWho(K.night)}</p>`)
+        + sec('Factures datées dans le futur', K.future, i => lnk('invoice', i.id, `${i.number} · ${App.fdate(i.date)}`, App.cname(App.client(i.clientId))))
+        + (K.noInv.length ? card('Paiements sans facture (30 jours)', row('Nombre', K.noInv.length) + '<small class="mut">Pas forcément une erreur, mais ils sont plus difficiles à suivre.</small>') : '')
+        + (App.canView('journal') ? '<div class="bar" style="margin:6px 0 10px"><button class="btn sec" data-act="go" data-v="journal" style="flex:1">🕵️ Ouvrir le journal d\'activité</button></div>' : '')
+    };
+  };
+
+  // ---------- Matériel des abonnés ----------
+  App.aiGear = () => {
+    const G = App.db.clients.filter(c => c.type === 'gere'), ser = {};
+    G.forEach(c => { const s = String(c.serial || '').trim().toUpperCase(); if (s) (ser[s] = ser[s] || []).push(c); });
+    const kits = {}; G.forEach(c => { const k = c.kit || 'Non précisé'; kits[k] = (kits[k] || 0) + 1; });
+    const inst = new Set((App.db.installs || []).map(x => x.clientId));
+    return { G, noAcc: G.filter(c => !c.acc), noSer: G.filter(c => !c.serial), noKit: G.filter(c => !c.kit), dup: Object.entries(ser).filter(([, l]) => l.length > 1), kits, noInst: G.filter(c => !inst.has(c.id)) };
+  };
+  App.views.aigear = () => {
+    const K = App.aiGear(), cl = c => `<button class="item" data-act="go" data-v="client" data-id="${c.id}"><div class="grow"><b>${esc(App.cname(c))}</b><small>${esc([c.code, c.phone, c.kit, c.serial && 'n° ' + c.serial, c.acc].filter(Boolean).join(' · ') || '—')}</small></div><span class="mut">›</span></button>`;
+    const sec = (t, l) => l.length ? card(`${t} · ${l.length}`, `<div class="list">${l.slice(0, 8).map(cl).join('')}</div>${l.length > 8 ? `<p class="mut" style="margin:6px 0 0">… et ${l.length - 8} autre(s)</p>` : ''}`) : '';
+    return {
+      title: 'Matériel des abonnés', back: 'ai', nav: 'more',
+      html: hero('🛰️ Matériel des abonnés', 'Les kits de vos abonnés, et les fiches où il manque le compte Starlink ou le numéro de série.')
+        + (K.G.length ? card('Kits chez les abonnés', Object.entries(K.kits).sort((a, b) => b[1] - a[1]).map(([k, n]) => row(esc(k), n)).join('') + row('Fiches complètes', `${K.G.length - new Set(K.noAcc.concat(K.noSer)).size} / ${K.G.length}`)) : '<div class="empty">Aucun abonné géré pour le moment.</div>')
+        + (K.dup.length ? card(`⚠️ Même n° de série sur plusieurs clients · ${K.dup.length}`, K.dup.map(([s, l]) => `<p style="margin:6px 0"><b>${esc(s)}</b></p><div class="list">${l.map(cl).join('')}</div>`).join('')) : '')
+        + sec('Sans compte Starlink', K.noAcc) + sec('Sans n° de série', K.noSer) + sec('Sans modèle de kit', K.noKit) + sec('Sans installation enregistrée', K.noInst)
+        + tips([K.noAcc.length && 'Ajoutez le compte Starlink (ACC-…) sur chaque fiche : il sert pour les e-mails Starlink et les paiements.', K.noSer.length && 'Notez le n° de série du kit : en cas de panne ou de vol, vous saurez quel kit est chez qui.', K.dup.length && 'Un même n° de série sur deux fiches est presque toujours une erreur de saisie : corrigez-la.'])
+    };
+  };
+
+  // ---------- Sécurité et sauvegarde (shown in Aujourd'hui only when something needs attention) ----------
+  App.aiSecurity = () => {
+    const out = [], t = App.today(); if (!App.guard('backup')) return out;
+    const age = App.backupAge ? App.backupAge() : null, thr = App.db.settings.backupDays === undefined ? 3 : +App.db.settings.backupDays;
+    if (thr > 0 && (age === null || age >= thr)) out.push({ ic: '💾', t: 'Faire une sauvegarde', d: age === null ? 'Aucune sauvegarde faite sur cet appareil' : `Dernière sauvegarde il y a ${age} jour(s)`, v: 'settings', w: age === null || age >= 7 ? 3 : 2 });
+    if (App.multi()) { const np = App.users().filter(u => u.active !== false && !u.pin); if (np.length) out.push({ ic: '🔑', t: 'Profils sans code PIN', d: np.map(u => u.name).join(', '), v: 'users', w: 2 }); }
+    else if (!App.db.settings.pin) out.push({ ic: '🔑', t: 'Mettre un code PIN', d: 'L\'application s\'ouvre sans code : n\'importe qui peut voir vos chiffres', v: 'settings', w: 2 });
+    const fails = (App.db.audit || []).filter(e => e.kind === 'sec' && e.fail && e.date >= App.addDays(t, -1));
+    if (fails.length) out.push({ ic: '🚨', t: 'Mauvais codes tapés', d: `${fails.length} essai(s) raté(s) depuis hier`, v: App.canView('journal') ? 'journal' : 'aicheck', w: 3 });
+    if (App.syncConfigured && App.syncConfigured()) { const l = App.sync.last ? App.sync.last() : 0, d = l ? Math.floor((Date.now() - l) / 864e5) : null; if (App.sync.status === 'error' || d === null || d >= 2) out.push({ ic: '🔄', t: 'Synchronisation en retard', d: App.sync.status === 'error' ? 'La dernière synchronisation a échoué' : d === null ? 'Jamais synchronisé' : `Dernière synchronisation il y a ${d} jour(s)`, v: 'settings', w: 2 }); }
+    if (App.bio && App.bio.ok() && !App.bio.mine()) out.push({ ic: '👆', t: 'Activer l\'empreinte', d: 'Ouverture plus rapide et plus sûre sur ce téléphone', v: App.multi() ? 'profile' : 'settings', w: 0 });
+    return out;
+  };
+  { const m0 = App.aiMorning; App.aiMorning = () => { const M = m0(); M.items = M.items.concat(App.aiSecurity()).sort((a, b) => b.w - a.w); return M; }; }
+
+  // ---------- Clôture du mois ----------
+  App.aiClose = k => {
+    const r = month(k || 0), t = App.today(), end = r[1] < t ? r[1] : t, mk = r[0].slice(0, 7), items = [];
+    const add = (ok, t1, d, v, warn) => items.push({ ok, t: t1, d, v, warn });
+    const open = unclosed(r[0], k ? end : App.addDays(t, -1));
+    add(!open.length, 'Chaque journée clôturée', open.length ? `${open.length} journée(s) sans clôture : ${open.slice(0, 4).map(App.fdate).join(', ')}${open.length > 4 ? '…' : ''}` : 'Toutes les journées avec des mouvements sont clôturées', 'daily');
+    const cnt = (App.db.caisse || []).filter(x => App.inRange(x.date, r)); add(cnt.length > 0, 'Caisse comptée', cnt.length ? `${cnt.length} comptage(s) ce mois` : 'Aucun comptage de caisse ce mois', 'aicash');
+    const sl = App.slDue ? App.slDue() : 0; add(sl <= 0.004, 'Starlink reversé', sl > 0.004 ? `Il reste ${$u(sl)} à reverser` : 'Rien à reverser', 'starlink');
+    const dd = App.canView('deposits') ? App.aiDepDue().filter(x => x.left !== null && x.left < 0) : []; add(!dd.length, 'Fonds en attente payés à temps', dd.length ? `${dd.length} dépôt(s) en retard` : 'Aucun dépôt en retard', 'deposits');
+    const up = live(r).filter(i => App.invDue(i) > 0.004), upv = up.reduce((a, i) => a + App.usd(App.invDue(i), i.currency, i), 0); add(!up.length, 'Factures du mois encaissées', up.length ? `${up.length} facture(s) du mois pas encore payées : ${$u(upv)}` : 'Tout est encaissé', 'impayes', true);
+    const exp = App.db.expenses.filter(e => App.inRange(e.date, r)); add(exp.length > 0, 'Dépenses saisies', exp.length ? `${exp.length} dépense(s) enregistrée(s)` : 'Aucune dépense saisie : loyer, transport, salaires…', 'expenses');
+    const inv = (App.db.counts || []).filter(c => c.status === 'done' && App.inRange(c.date, r)); add(inv.length > 0, 'Inventaire du stock', inv.length ? 'Inventaire fait ce mois' : 'Pas d\'inventaire ce mois', 'inventory', true);
+    if (App.canView('mine')) { const mc = (App.db.mcloses || []).some(c => c.month === mk); add(mc, 'Mois clôturé', mc ? 'Le mois est fermé aux modifications' : 'Fermez le mois une fois tout vérifié', 'mine', true); }
+    return { r, items, done: items.filter(x => x.ok).length };
+  };
+  App.views.aiclose = (p = {}) => {
+    const k = +(p.m || 0), K = App.aiClose(k), pc = Math.round(K.done / K.items.length * 100);
+    return {
+      title: 'Clôture du mois', back: 'ai', nav: 'more',
+      html: hero('✅ Clôture du mois', `${mname(K.r)} · ${K.done} sur ${K.items.length} points en ordre.`)
+        + `<div class="chips" style="margin-bottom:10px">${[[0, 'Ce mois'], [1, 'Mois dernier']].map(([v, l]) => `<button class="chip ${k === v ? 'on' : ''}" data-act="go" data-v="aiclose" data-p='{"m":${v}}'>${l}</button>`).join('')}</div>`
+        + `<div class="card" style="margin-bottom:10px"><div class="spread"><b>Avancement</b><b>${pc} %</b></div><div style="height:10px;border-radius:6px;background:var(--line,#e5e7eb);margin-top:8px;overflow:hidden"><div style="height:100%;width:${pc}%;background:${pc === 100 ? 'var(--ok,#16a34a)' : 'var(--orange,#d5522f)'}"></div></div></div>`
+        + K.items.map(x => `<button class="card item" data-act="go" data-v="${App.canView(x.v) ? x.v : 'aiclose'}" style="width:100%;text-align:left;margin-bottom:8px;display:flex;gap:12px;align-items:center"><span style="font-size:22px">${x.ok ? '✅' : x.warn ? '⚠️' : '⬜'}</span><div class="grow"><b>${esc(x.t)}</b><small style="display:block" class="mut">${esc(x.d)}</small></div><span class="mut">›</span></button>`).join('')
+        + `<div class="bar" style="margin:6px 0 10px"><button class="btn" data-act="go" data-v="airep" style="flex:1">📝 Rapport du mois prêt à envoyer →</button></div>`
+    };
+  };
   const GROUPS = [
     ['aimorning', '☀️', 'Aujourd\'hui', 'Ce qu\'il faut faire aujourd\'hui, le plus urgent en premier', [['aimorning', 'Aujourd\'hui']]],
-    ['money', '💰', 'Argent', 'Chiffre d\'affaires, dépenses, bénéfices, prévisions, doublons', [['aifin', 'Résumé'], ['aiexp', 'Dépenses'], ['aiprofit', 'Bénéfices'], ['aiforecast', 'Prévisions'], ['aidup', 'Doublons']]],
-    ['people', '👥', 'Clients', 'Fonds à payer, alertes e-mails, risques, meilleurs clients', [['airisk', 'Risques et alertes'], ['aicom', 'Meilleurs clients']]],
-    ['subs', '📡', 'Abonnés', 'Abonnements qui expirent, fidélité et départs', [['aisubs', 'Expirations'], ['aichurn', 'Fidélité et départs']]],
+    ['money', '💰', 'Argent', 'Caisse, chiffre d\'affaires, dépenses, bénéfices, prévisions, contrôle', [['aifin', 'Résumé'], ['aicash', 'Caisse'], ['aiexp', 'Dépenses'], ['aiprofit', 'Bénéfices'], ['aiforecast', 'Prévisions'], ['aidup', 'Doublons'], ['aicheck', 'Contrôle']]],
+    ['people', '👥', 'Clients', 'Fonds à payer, alertes e-mails, risques, devis à relancer', [['airisk', 'Risques et alertes'], ['aiquotes', 'Devis à relancer'], ['aicom', 'Meilleurs clients']]],
+    ['subs', '📡', 'Abonnés', 'Expirations, fidélité, départs, matériel des abonnés', [['aisubs', 'Expirations'], ['aichurn', 'Fidélité et départs'], ['aigear', 'Matériel']]],
     ['aistock', '📦', 'Stock', 'Quoi commander, combien, stock qui dort', [['aistock', 'Stock']]],
-    ['airep', '📝', 'Rapport du mois', 'Résumé rédigé, à copier ou envoyer par WhatsApp', [['airep', 'Rapport']]]
+    ['airep', '📝', 'Rapport du mois', 'Clôture du mois, résumé rédigé à copier ou envoyer', [['airep', 'Rapport'], ['aiclose', 'Clôture du mois']]]
   ];
   const tabsOf = g => g[4].filter(([v]) => App.canView(v));
   App.aiGroups = () => GROUPS.map(g => ({ id: g[0], ico: g[1], title: g[2], sub: g[3], tabs: tabsOf(g) })).filter(g => g.tabs.length);
