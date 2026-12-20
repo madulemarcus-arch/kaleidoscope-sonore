@@ -16,12 +16,12 @@ const { chromium, devices } = require('playwright'); let f = 0; const ok = (n, c
   ok('hub lists the 6 assistants', (await p.$$('#view [data-act=ai_group]')).length === 6 && /Aujourd'hui/.test(await p.textContent('#view')) && /Argent/.test(await p.textContent('#view')));
   ok('hub has the question bar with the microphone', !!(await p.$('#view #ai_q')) && !!(await p.$('#view [data-act=ai_mic]')));
   await p.click('#view [data-act=ai_group][data-g=money]'); await p.waitForTimeout(200);
-  ok('Argent opens on the summary with 7 tabs', await p.evaluate(() => App.state.view) === 'aifin' && (await p.$$('#view [data-act=ai_tab]')).length === 7);
+  ok('Argent opens on the summary with 8 tabs', await p.evaluate(() => App.state.view) === 'aifin' && (await p.$$('#view [data-act=ai_tab]')).length === 8);
   await p.click('#view [data-act=ai_tab][data-v=aiexp]'); await p.waitForTimeout(200);
   ok('tab switches to Dépenses, title stays Argent', await p.evaluate(() => App.state.view) === 'aiexp' && /Argent/.test(await p.textContent('header, .top, body')) && !!(await p.$('#view [data-act=ai_tab][data-v=aiexp].on')));
   await p.evaluate(() => App.go('ai')); await p.waitForTimeout(150); await p.fill('#ai_q', 'aide'); await p.click('#view [data-act=ai_send]'); await p.waitForTimeout(250);
   ok('a question asked from the hub opens the answer', await p.evaluate(() => App.state.view) === 'aiask' && /Exemples/.test(await p.textContent('#view')));
-  ok('seller hub: no Argent group', await p.evaluate(() => { const c = App.canView; App.canView = v => !['aifin', 'aicash', 'aiexp', 'aiprofit', 'aiforecast', 'aidup', 'aicheck'].includes(v) && c(v); const g = App.aiGroups().map(x => x.id); App.canView = c; return !g.includes('money') && g.includes('people'); }));
+  ok('seller hub: no Argent group', await p.evaluate(() => { const c = App.canView; App.canView = v => !['aifin', 'aigoal', 'aicash', 'aiexp', 'aiprofit', 'aiforecast', 'aidup', 'aicheck'].includes(v) && c(v); const g = App.aiGroups().map(x => x.id); App.canView = c; return !g.includes('money') && g.includes('people'); }));
   await p.evaluate(() => App.go('aifin')); await p.waitForTimeout(150); let t = await p.textContent('#view');
   ok('financier: CA, impayé of Beta, old invoice tip', /1[\s ]?220/.test(t) && /Beta Kin/.test(t) && /plus de 30 jours/.test(t), t.slice(0, 200));
   await p.evaluate(() => App.go('aicom')); await p.waitForTimeout(150); t = await p.textContent('#view');
