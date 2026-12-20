@@ -1,4 +1,4 @@
-// CISPOL AI: une barre de questions dans chacun des 6 assistants, qui répond d'abord dans son domaine
+// CISPOL AI: une barre de questions dans chacun des 7 assistants, qui répond d'abord dans son domaine
 const BASE = process.env.BASE_URL || 'http://localhost:8774';
 const { chromium, devices } = require('playwright'); let f = 0; const ok = (n, c, x = '') => { console.log((c ? 'PASS ' : 'FAIL ') + n + (x ? ' ' + String(x).replace(/\n/g, ' ⏎ ').slice(0, 400) : '')); if (!c) f++ };
 (async () => { const b = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined }); const ctx = await b.newContext({ ...devices['Pixel 5'] }); const p = await ctx.newPage(); const errs = []; p.on('pageerror', e => errs.push(e.message));
@@ -11,7 +11,7 @@ const { chromium, devices } = require('playwright'); let f = 0; const ok = (n, c
     App.createInvoice({ type: 'materiel', clientId: 'c2', date: d(40), currency: 'USD', payMode: 'Cash', lines: [{ desc: 'Routeur', qty: 1, price: 120, cost: 60 }] }, 20);
     App.save();
   });
-  const groups = { aimorning: 4, money: 8, people: 5, subs: 4, aistock: 5, airep: 4 };
+  const groups = { aimorning: 4, money: 9, people: 7, subs: 4, aistock: 7, airep: 5, ads: 4 };
   for (const [g, n] of Object.entries(groups)) {
     await p.evaluate(() => App.go('ai')); await p.waitForTimeout(150); await p.click(`#view [data-act=ai_group][data-g=${g}]`); await p.waitForTimeout(200);
     const box = await p.$('#view #ai_gform'), chips = await p.$$('#view [data-act=ai_gsend][data-q]');

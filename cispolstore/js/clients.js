@@ -107,10 +107,11 @@
          ${F.sel('f_subby', 'Abonnement pris en charge par', [['payer', '🎁 Le payeur'], ['self', '👤 Le bénéficiaire']], c.subBy || 'payer')}
          <label class="chk" style="display:block;margin:8px 0"><input type="checkbox" id="f_ispayer"${c.payer ? ' checked' : ''}> 🎁 Ce client est un payeur / gros client (il paie ou offre des kits à d'autres)</label>
          ${F.sel('f_paycat', 'Catégorie du payeur', [['', '—'], ...Object.entries(App.PAYCAT).map(([k, v]) => [k, v[0] + ' ' + v[1]])], c.payCat || '')}</details>
+       ${F.sel('f_src', 'Comment nous a-t-il connu ?', App.SOURCES.map(x => [x, x || '— Non renseigné —']), c.src || '')}
        ${F.area('f_note', 'Note', c.note)}`,
       () => {
         if (!App.v('f_first') && !App.v('f_last')) { App.toast('Saisissez au moins un nom'); return false; }
-        const o = { first: App.v('f_first'), last: App.v('f_last'), phone: App.v('f_phone'), phone2: App.v('f_phone2'), address: App.v('f_address'), city: App.v('f_city'), quarter: App.v('f_quarter'), note: App.v('f_note') };
+        const o = { first: App.v('f_first'), last: App.v('f_last'), phone: App.v('f_phone'), phone2: App.v('f_phone2'), address: App.v('f_address'), city: App.v('f_city'), quarter: App.v('f_quarter'), note: App.v('f_note'), src: App.v('f_src') };
         o.name = (o.first + ' ' + o.last).trim();
         if (c.type !== 'mat') o.installAddr = App.v('f_inst');
         if (c.type === 'mat') { o.article = App.v('f_article'); o.serial = App.v('f_serial'); }
@@ -141,6 +142,7 @@
     ${App.thanksKindChips(c)}<p class="mut" style="white-space:pre-wrap;margin:10px 0">${App.thanksHtml(c)}</p>
     ${App.socialStatus()}<div class="bar"><button class="btn" data-act="thx_send" data-id="${c.id}">💬 ${c.thanksAt ? 'Renvoyer' : 'Envoyer'} sur WhatsApp</button><button class="btn sec" data-act="thx_pdf" data-id="${c.id}">📤 PDF</button><button class="btn sec" data-act="thx_print" data-id="${c.id}">🖨️ Imprimer</button></div>${c.phone ? '' : '<p class="warn">Ce client n\'a pas de numéro de téléphone.</p>'}</div>`;
   const copyBtn = t => `<button class="btn sm sec" data-act="copy" data-t="${esc(t)}">Copier</button>`;
+  App.SOURCES = ['', 'Facebook', 'Instagram', 'TikTok', 'WhatsApp', 'Bouche-à-oreille', 'Affiche / flyer', 'Radio / TV', 'Passage en boutique', 'Site internet', 'Autre'];
   App.actions.copy = d => { const done = () => App.toast('Copié'); try { navigator.clipboard.writeText(d.t).then(done, () => window.prompt('Copiez :', d.t)); } catch (e) { window.prompt('Copiez :', d.t); } };
   App.actions.cltab = d => App.go('client', { id: d.id, tab: d.tab }, true);
 
