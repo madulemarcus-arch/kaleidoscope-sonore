@@ -632,3 +632,6 @@ button.sbadge:active { transform:scale(.96); }
 @media print { #view::after { content:"Document généré par l'application CISPOLstore Manager"; display:block; margin-top:14px; padding-top:3px; border-top:1px solid #e2e8f0; text-align:right; font:italic 7pt/1.3 Georgia,serif; color:#a0aec0; } }
 
 #lock .lkin { position:absolute; opacity:0; width:1px; height:1px; padding:0; border:0; }
+
+/* installation location already known (GPS or address) */
+.maptag { display: inline-block; font-size: .85em; margin-left: 4px; filter: saturate(1.2); vertical-align: 1px; }

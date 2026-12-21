@@ -242,9 +242,13 @@
   App.instZone = x => [App.instQuarter(x), App.instCity(x)].filter(Boolean).join(', ');
   App.instSrc = x => (x && x.src) || (x && x.clientId ? 'CISPOLstore' : 'Non précisée');
   App.instDone = x => !!x && !x.planned;
+  // location already known: GPS position first, else an installation address
+  App.instLoc = x => x && x.gps ? 'gps' : (App.instAddr(x) ? 'addr' : '');
+  App.clientLoc = c => { if (!c) return ''; const I = (App.db.installs || []).filter(x => x.clientId === c.id); return I.some(x => x.gps) ? 'gps' : (c.installAddr || c.address || I.some(x => x.addr)) ? 'addr' : ''; };
+  App.locTag = k => k ? ` <span class="maptag" title="${k === 'gps' ? 'Position GPS précisée' : 'Adresse d\'installation précisée'}" aria-label="${k === 'gps' ? 'Position GPS précisée' : 'Adresse précisée'}">🗺️</span>` : '';
   App.instMap = x => { const q = (x && x.gps) || [App.instAddr(x), App.instZone(x)].filter(Boolean).join(', '); return q ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) : ''; };
   App.instSources = () => [...new Set(['CISPOLstore', ...App.db.installs.map(x => x.src).filter(Boolean)])];
-  const instItem = x => `<button class="item" data-act="instopen" data-id="${x.id}"><span class="avatar">${x.planned ? '📅' : '🔧'}</span><div class="grow"><b>${esc(App.instWho(x))}${App.instSrc(x) !== 'CISPOLstore' ? ` <span class="pill blue">${esc(App.instSrc(x))}</span>` : ''}</b><small>${App.fdate(x.date)}${x.time ? ' ' + esc(x.time) : ''} · ${esc(x.kind || 'Installation')}${App.instZone(x) ? ' · ' + esc(App.instZone(x)) : ''} · ${esc(x.tech || '—')}</small></div>${x.planned ? `<span class="pill ${x.date < App.today() ? 'bad' : 'warn'}">${x.date < App.today() ? 'en retard' : 'prévue'}</span>` : `<b>${App.fmt(x.price || 0)}</b>`}</button>`;
+  const instItem = x => `<button class="item" data-act="instopen" data-id="${x.id}"><span class="avatar">${x.planned ? '📅' : '🔧'}</span><div class="grow"><b>${esc(App.instWho(x))}${App.locTag(App.instLoc(x))}${App.instSrc(x) !== 'CISPOLstore' ? ` <span class="pill blue">${esc(App.instSrc(x))}</span>` : ''}</b><small>${App.fdate(x.date)}${x.time ? ' ' + esc(x.time) : ''} · ${esc(x.kind || 'Installation')}${App.instZone(x) ? ' · ' + esc(App.instZone(x)) : ''} · ${esc(x.tech || '—')}</small></div>${x.planned ? `<span class="pill ${x.date < App.today() ? 'bad' : 'warn'}">${x.date < App.today() ? 'en retard' : 'prévue'}</span>` : `<b>${App.fmt(x.price || 0)}</b>`}</button>`;
   App.instItem = instItem;
   App.views.installs = () => {
     const l = App.db.installs.slice().sort((a, b) => (b.planned ? 1 : 0) - (a.planned ? 1 : 0) || b.date.localeCompare(a.date));
@@ -274,6 +278,7 @@
     if (x && !x.id) { pre = x; x = null; } // older call: App.installForm({ clientId })
     const isNew = !x, was = x || {}, EXT = '__ext', wasPlan = !!was.planned;
     const cl = App.clientOpts('— Choisir —', ['gere', 'install', 'mat']);
+    cl.forEach(o => { if (o[0] && App.clientLoc(App.client(o[0]))) o[1] = '🗺️ ' + o[1]; });
     cl.splice(1, 0, [EXT, '➕ Autre client (UAC, autre entreprise…)']);
     const mats = [], cid0 = isNew ? (pre.clientId || '') : (was.clientId || (was.extName ? EXT : ''));
     const st0 = pre.done ? 'done' : isNew ? 'done' : (was.planned ? 'plan' : 'done'), matsOk = isNew || was.planned;
