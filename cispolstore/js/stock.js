@@ -178,6 +178,61 @@
   // ---------- Installations ----------
   // An installation is recorded for a CISPOLstore client (clientId) or for anyone else (extName, extPhone):
   // a client sent by another company (src: "UAC"…) or a private person. "planned" = booked, not done yet.
+  // ---------- GPS position: decimal, degrees (DMS), Google Maps link or Plus Code, read offline ----------
+  {
+    const A = '23456789CFGHJMPQRVWX', RES = [20, 1, 0.05, 0.0025, 0.000125];
+    const CITIES = [['kinshasa', -4.325, 15.322], ['brazzaville', -4.263, 15.242], ['lubumbashi', -11.664, 27.483], ['goma', -1.679, 29.222], ['bukavu', -2.508, 28.861], ['kisangani', 0.515, 25.191], ['mbuji-mayi', -6.136, 23.59], ['mbujimayi', -6.136, 23.59], ['kananga', -5.896, 22.417], ['matadi', -5.817, 13.45], ['kolwezi', -10.716, 25.472], ['likasi', -10.981, 26.733], ['boma', -5.854, 13.056], ['muanda', -5.933, 12.349], ['moanda', -5.933, 12.349], ['mbandaka', 0.048, 18.261], ['kikwit', -5.041, 18.816], ['bandundu', -3.316, 17.38], ['uvira', -3.395, 29.138], ['kindu', -2.95, 25.923], ['tshikapa', -6.416, 20.8], ['isiro', 2.774, 27.616], ['bunia', 1.567, 30.252], ['butembo', 0.142, 29.291], ['beni', 0.491, 29.473], ['kalemie', -5.947, 29.194], ['gemena', 3.257, 19.772], ['kenge', -4.806, 16.9], ['mbanza-ngungu', -5.25, 14.867], ['kasumbalesa', -12.25, 27.8], ['pointe-noire', -4.778, 11.863], ['luanda', -8.839, 13.289]];
+    const out = (la, lo) => Number.isFinite(la) && Number.isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180 && !(la === 0 && lo === 0) ? { v: `${(+la).toFixed(6)}, ${(+lo).toFixed(6)}`, lat: +la, lng: +lo } : null;
+    // Open Location Code (Plus Code): decode a full code, recover a short one ("M62P+9C4") from a reference point
+    const olcDecode = code => {
+      code = code.replace('+', '').replace(/0+$/, '').toUpperCase(); let la = -90, lo = -180, rLa = 20, rLo = 20;
+      for (let i = 0; i < Math.min(code.length, 10); i += 2) { rLa = rLo = RES[i / 2]; la += A.indexOf(code[i]) * rLa; if (code[i + 1]) lo += A.indexOf(code[i + 1]) * rLo; }
+      for (let i = 10; i < code.length; i++) { const d = A.indexOf(code[i]); rLa /= 5; rLo /= 4; la += Math.floor(d / 4) * rLa; lo += (d % 4) * rLo; }
+      return { la: la + rLa / 2, lo: lo + rLo / 2 };
+    };
+    const olcPrefix = (la, lo, n) => { la = Math.min(Math.max(la, -90), 89.9999999) + 90; lo = ((lo + 180) % 360 + 360) % 360; let s = ''; for (let i = 0; s.length < n; i++) { const a = Math.floor(la / RES[i]), b = Math.floor(lo / RES[i]); s += A[a] + A[b]; la -= a * RES[i]; lo -= b * RES[i]; } return s.slice(0, n); };
+    const olcRecover = (short, rla, rlo) => {
+      const pad = 8 - short.indexOf('+'), res = Math.pow(20, 2 - pad / 2), half = res / 2, c = olcDecode(olcPrefix(rla, rlo, pad) + short);
+      if (rla + half < c.la && c.la - res >= -90) c.la -= res; else if (rla - half > c.la && c.la + res <= 90) c.la += res;
+      if (rlo + half < c.lo) c.lo -= res; else if (rlo - half > c.lo) c.lo += res;
+      return c;
+    };
+    const near = rest => { const r = (rest || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''); const c = CITIES.find(([n]) => r.includes(n)); return c ? [c[1], c[2], c[0]] : null; };
+    const refPoint = rest => { const c = near(rest); if (c) return c;
+      const G = (App.db.installs || []).map(x => String(x.gps || '').split(',').map(Number)).filter(p => p.length === 2 && p.every(Number.isFinite));
+      if (G.length) return [G.reduce((a, p) => a + p[0], 0) / G.length, G.reduce((a, p) => a + p[1], 0) / G.length, ''];
+      const city = ((App.db.settings.company || {}).address || '') + ' ' + ((App.db.settings.company || {}).city || ''), c2 = near(city);
+      return c2 || [-4.325, 15.322, 'kinshasa']; };
+    const num = s => +String(s).replace(',', '.');
+    // returns { v: "lat, lng", lat, lng } or { err } ; empty text = { v: '' }
+    App.parseGps = raw => {
+      let s = String(raw || '').trim().replace(/[−–]/g, '-'); if (!s) return { v: '' };
+      if (/^https?:\/\//i.test(s) || /maps\.|goo\.gl/i.test(s)) {
+        let u = s; try { u = decodeURIComponent(s.replace(/\+/g, ' ')); } catch (e) {}
+        const m = u.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/) || u.match(/[?&](?:q|query|ll|destination|daddr|center|sll)=\s*(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/) || u.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || u.match(/\/(-?\d{1,2}\.\d+),\s*(-?\d{1,3}\.\d+)/);
+        if (m) return out(+m[1], +m[2]) || { err: 'Position hors des limites' };
+        if (!/[23456789CFGHJMPQRVWX]{2,8}\+/i.test(u)) return { err: /goo\.gl|maps\.app/i.test(u) ? 'Ce lien court ne contient pas la position. Ouvrez-le dans Google Maps, appuyez longtemps sur le lieu et copiez les coordonnées (ex. -4.325012, 15.322201) ou le Plus Code (ex. M62P+9C4 Kinshasa).' : 'Aucune position dans ce lien' };
+        s = u;
+      }
+      const pc = s.toUpperCase().match(/(?:^|[^0-9A-Z])([23456789CFGHJMPQRVWX0]{2,8})\+([23456789CFGHJMPQRVWX]*)/);
+      if (pc) {
+        const head = pc[1], code = head + '+' + pc[2], rest = s.replace(new RegExp(code.replace('+', '\\+'), 'i'), ' ');
+        if (head.length === 8) { const c = olcDecode(code); return out(c.la, c.lo) || { err: 'Plus Code invalide' }; }
+        if (head.length % 2 || head.length < 4 || pc[2].length < 2) return { err: 'Plus Code incomplet : copiez-le en entier, avec la ville (ex. M62P+9C4 Kinshasa)' };
+        const r = refPoint(rest), c = olcRecover(code, r[0], r[1]); return out(c.la, c.lo) || { err: 'Plus Code invalide' };
+      }
+      if (/°|º|''|["″′]/.test(s)) {
+        const re = /([NSEWO])?\s*(-?\d{1,3}(?:[.,]\d+)?)\s*[°º]\s*(?:(\d{1,2}(?:[.,]\d+)?)\s*['′’]\s*)?(?:(\d{1,2}(?:[.,]\d+)?)\s*(?:''|["″”]|′′)\s*)?([NSEWO])?/gi, M = [...s.matchAll(re)];
+        if (M.length !== 2) return { err: 'Degrés : il faut deux valeurs, par exemple 4°19\'30.0"S 15°19\'20.0"E' };
+        const V = M.map(m => { const h = (m[5] || m[1] || '').toUpperCase(), d = num(m[2]); let v = Math.abs(d) + (m[3] ? num(m[3]) / 60 : 0) + (m[4] ? num(m[4]) / 3600 : 0); if (d < 0 || h === 'S' || h === 'W' || h === 'O') v = -v; return { v, h }; });
+        let [a, b] = V; if (/[EWO]/.test(a.h) || /[NS]/.test(b.h)) [a, b] = [b, a];
+        return out(a.v, b.v) || { err: 'Position hors des limites' };
+      }
+      const d = s.match(/^\(?\s*(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)\s*\)?$/) || s.match(/^(-?\d{1,2},\d+)\s*[;\s]\s*(-?\d{1,3},\d+)$/);
+      if (d) return out(num(d[1]), num(d[2])) || { err: 'Position hors des limites' };
+      return { err: 'Position non reconnue. Collez les coordonnées (-4.325012, 15.322201), un lien Google Maps, des degrés (4°19\'30"S 15°19\'20"E) ou un Plus Code (M62P+9C4 Kinshasa).' };
+    };
+  }
   App.instClient = x => (x && x.clientId && App.client(x.clientId)) || null;
   App.instWho = x => { const c = App.instClient(x); return c ? App.cname(c) : ((x && x.extName) || 'Client non nommé'); };
   App.instPhone = x => (x && x.extPhone) || (App.instClient(x) || {}).phone || '';
@@ -232,7 +287,8 @@
        <div class="row">${F.sel('f_k', "Type d'installation", ['Installation Starlink', 'Installation WiFi / réseau', 'Déplacement de kit', 'Dépannage', 'Maintenance', 'Autre'], was.kind || 'Installation Starlink')}${F.text('f_t', 'Technicien', was.tech || pre.tech || '', 'list="techlist" autocomplete="off"' + (pre.tech ? ' readonly' : ''))}${F.list('techlist', App.techNames())}</div>
        ${F.text('f_ad', 'Adresse ou repère (avenue, n°, à côté de…)', was.addr || '')}
        <div class="row">${F.text('f_qt', 'Quartier', was.quarter || '')}${F.text('f_ci', 'Ville / commune', was.city || '')}</div>
-       <div class="row" style="align-items:flex-end">${F.text('f_gps', 'Position GPS', was.gps || '', 'placeholder="-4.3250, 15.3222" inputmode="decimal"')}<button type="button" class="btn sm sec" id="f_gpsb" style="margin-bottom:10px">📍 Ma position</button></div>
+       <div class="row" style="align-items:flex-end">${F.text('f_gps', 'Position GPS', was.gps || '', 'placeholder="-4.3250, 15.3222 · lien Maps · M62P+9C4 Kinshasa"')}<button type="button" class="btn sm sec" id="f_gpsb" style="margin-bottom:10px">📍 Ma position</button></div>
+       <p class="muted" style="margin:-6px 0 10px;font-size:12px">Collez les coordonnées, un lien Google Maps, des degrés (4°19'30"S 15°19'20"E) ou un Plus Code (M62P+9C4 Kinshasa).</p>
        <div class="row">${F.text('f_se', 'N° de série du kit', was.serial || '')}${F.text('f_ac', 'Compte Starlink', was.acc || '')}${F.num('f_p', "Prix ($)", was.price || '')}</div>
        ${matsOk ? `<div id="f_matb"><label class="l">Matériel utilisé (sort du stock quand l'installation est faite)</label><div class="row"><select id="f_mp" style="flex:3">${App.opts(prodOpts(true))}</select><input id="f_mq" type="number" step="any" min="0" value="1" style="flex:1"><button type="button" class="btn sm" id="f_madd" style="flex:1">Ajouter</button></div><div id="mlist" class="list" style="margin-top:8px"></div></div>` : ''}
        ${F.area('f_o', 'Observations', was.obs || '')}`,
@@ -241,8 +297,7 @@
         if (!c) { App.toast('Choisissez un client'); return false; }
         if (ext && !App.v('f_en')) { App.toast('Nom du client requis'); return false; }
         if (st === 'done' && date > App.today()) { App.toast('Une installation faite ne peut pas être dans le futur : choisissez « Prévue »'); return false; }
-        const gps = App.v('f_gps').replace(/\s+/g, ' ').trim();
-        if (gps && !/^-?\d{1,2}(\.\d+)?\s*[,; ]\s*-?\d{1,3}(\.\d+)?$/.test(gps)) { App.toast('Position GPS : deux nombres, par exemple -4.3250, 15.3222'); return false; }
+        const G = App.parseGps(App.v('f_gps')); if (G.err) { App.toast(G.err); return false; } const gps = G.v;
         const o = isNew ? { id: App.uid(), invoiceId: '', materials: [] } : was;
         Object.assign(o, { clientId: ext ? '' : c, extName: ext ? App.v('f_en') : '', extPhone: ext ? App.v('f_ep') : '', src: App.v('f_src'), planned: st === 'plan', date, time: App.v('f_h'), kind: App.v('f_k'), tech: App.v('f_t'), techId: App.techId(App.v('f_t')), addr: App.v('f_ad'), quarter: App.v('f_qt'), city: App.v('f_ci'), gps, serial: App.v('f_se'), acc: App.v('f_ac'), price: App.n('f_p'), obs: App.v('f_o') });
         delete o.guess;
@@ -254,6 +309,8 @@
     const sync = () => { $('f_extb').hidden = $('f_c').value !== EXT; const mb = $('f_matb'); if (mb) mb.hidden = $('f_st').value !== 'done'; };
     $('f_c').onchange = () => { sync(); const c = App.client($('f_c').value); if (c) [['f_ad', c.installAddr || c.address], ['f_qt', c.quarter], ['f_ci', c.city], ['f_se', c.serial], ['f_ac', c.acc]].forEach(([k, v]) => { if (v && !$(k).value) $(k).value = v; }); };
     $('f_st').onchange = () => { sync(); if ($('f_st').value === 'done' && $('f_d').value > App.today()) $('f_d').value = App.today(); };
+    $('f_gps').onchange = () => { const e = $('f_gps'), G = App.parseGps(e.value); if (G.err) App.toast(G.err); else if (G.v && G.v !== e.value.trim()) { e.value = G.v; App.toast('📍 Position reconnue : ' + G.v); } };
+    $('f_gps').onpaste = () => setTimeout(() => $('f_gps').onchange(), 0);
     $('f_gpsb').onclick = () => { if (!navigator.geolocation) return App.toast('La position n\'est pas disponible sur cet appareil'); App.toast('📍 Recherche de la position…'); navigator.geolocation.getCurrentPosition(p => { $('f_gps').value = `${p.coords.latitude.toFixed(6)}, ${p.coords.longitude.toFixed(6)}`; App.toast('Position ajoutée'); }, () => App.toast('Position refusée ou introuvable : activez la localisation'), { enableHighAccuracy: true, timeout: 15000 }); };
     const add = $('f_madd'); if (add) add.onclick = () => { const q = App.n('f_mq'); if (q > 0 && $('f_mp').value) { mats.push({ pid: $('f_mp').value, qty: q }); draw(); } };
     sync(); draw(); if (isNew && cid0 && cid0 !== EXT) $('f_c').onchange();
