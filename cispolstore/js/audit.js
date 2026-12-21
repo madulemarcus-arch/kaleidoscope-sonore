@@ -25,7 +25,7 @@
     slpays: o => `un reversement à Starlink (${fm(o.amount, o.currency)})`,
     suppliers: o => `le fournisseur ${o.name}`,
     technicians: o => `le technicien ${o.name}`,
-    installs: o => `une installation chez ${cl(o.clientId)}`,
+    installs: o => `une installation chez ${o.clientId ? cl(o.clientId) : (o.extName || '—')}`,
     deliveries: o => `une livraison pour ${cl(o.clientId)}`,
     counts: o => `l'inventaire ${o.no}`,
     orders: o => `le bon de commande ${o.no}`,

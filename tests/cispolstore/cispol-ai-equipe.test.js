@@ -55,7 +55,7 @@ const { chromium, devices } = require('playwright'); let f = 0; const ok = (n, c
   ok('aujourd\'hui: no rate reminder once updated today', !/Mettre à jour le taux/.test(await p.textContent('#view')));
   // placement
   await p.evaluate(() => App.go('ai')); await p.waitForTimeout(200);
-  ok('hub has 7 assistants', (await p.$$('#view [data-act=ai_group]')).length === 7);
+  ok('hub has 8 assistants', (await p.$$('#view [data-act=ai_group]')).length === 8);
   const tabs = async g => { await p.evaluate(() => App.go('ai')); await p.waitForTimeout(150); await p.click(`#view [data-act=ai_group][data-g=${g}]`); await p.waitForTimeout(200); return p.$$eval('#view [data-act=ai_tab]', l => l.map(x => x.dataset.v)); };
   let T = await tabs('money'); ok('Argent: Objectifs tab second', T[1] === 'aigoal', T.join());
   T = await tabs('people'); ok('Clients: Livraisons tab', T.includes('aideliv'), T.join());

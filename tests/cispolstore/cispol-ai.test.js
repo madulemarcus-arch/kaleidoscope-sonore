@@ -13,7 +13,7 @@ const { chromium, devices } = require('playwright'); let f = 0; const ok = (n, c
   await p.evaluate(() => App.go('more')); await p.waitForTimeout(200);
   ok('Plus menu shows CISPOL AI', /CISPOL AI/.test(await p.textContent('#view')) && !!(await p.$('[data-v=ai]')));
   await p.click('[data-v=ai]'); await p.waitForTimeout(200);
-  ok('hub lists the 7 assistants', (await p.$$('#view [data-act=ai_group]')).length === 7 && /Aujourd'hui/.test(await p.textContent('#view')) && /Argent/.test(await p.textContent('#view')));
+  ok('hub lists the 8 assistants', (await p.$$('#view [data-act=ai_group]')).length === 8 && /Aujourd'hui/.test(await p.textContent('#view')) && /Argent/.test(await p.textContent('#view')));
   ok('hub has the question bar with the microphone', !!(await p.$('#view #ai_q')) && !!(await p.$('#view [data-act=ai_mic]')));
   await p.click('#view [data-act=ai_group][data-g=money]'); await p.waitForTimeout(200);
   ok('Argent opens on the summary with 12 tabs', await p.evaluate(() => App.state.view) === 'aifin' && (await p.$$('#view [data-act=ai_tab]')).length === 12);

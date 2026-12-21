@@ -66,7 +66,7 @@
   const THX_DAYS = 30;
   App.thanksDue = () => {
     const db = App.db, ev = {}, add = (cid, date, why) => { if (cid && date && (!ev[cid] || date > ev[cid].date)) ev[cid] = { date, why }; };
-    (db.installs || []).forEach(x => add(x.clientId, x.date, x.kind || 'Installation'));
+    (db.installs || []).filter(x => !x.planned).forEach(x => add(x.clientId, x.date, x.kind || 'Installation'));
     (db.deliveries || []).filter(x => x.status === 'done').forEach(x => add(x.clientId, x.doneAt || x.date, 'Livraison faite'));
     db.invoices.filter(i => !i.pending && App.invStatus(i) === 'paid').forEach(i => { const last = db.payments.filter(p => p.invoiceId === i.id).map(p => p.date).sort().pop(); add(i.clientId, last || i.date, 'Facture ' + i.number + ' payée'); });
     return Object.keys(ev).map(id => ({ c: App.client(id), ...ev[id] })).filter(x => x.c && (!x.c.thanksAt || x.date > x.c.thanksAt) && App.diff(x.date, App.today()) <= THX_DAYS).sort((a, b) => b.date.localeCompare(a.date));

@@ -421,6 +421,7 @@
     const q = norm(raw).trim(), money = App.can('finance'), noFin = 'Votre profil n\'a pas accès aux chiffres financiers.';
     if (!q) return 'Posez votre question.';
     if (/^(aide|help|que sais|quoi demander|exemple)/.test(q)) return 'Je réponds à toutes les questions sur l\'application. Exemples :\n• Clients : « Abonnement de Marie », « Combien doit Paul ? », « Factures de Alpha », « Téléphone de Jean », « Paiements de Marie »\n• Factures : « Facture FAC-2026-0012 », « Dernières factures », « Paiements du jour »\n• Argent : « Combien j\'ai vendu ce mois ? », « Bénéfice du mois dernier », « Qui me doit de l\'argent ? », « Dépenses de la semaine »\n• Stock : « Prix du Kit Mini », « Stock des routeurs », « Quoi commander ? »\n• Abonnés : « Abonnements qui expirent », « Combien d\'abonnés actifs ? », « Matériel des abonnés »\n• Gestion : « Combien j\'ai en caisse ? », « Devis à relancer », « Anomalies », « Sauvegarde », « Clôture du mois », « Objectif du mois », « Budget du mois », « Et si j\'augmente mes prix de 10 % ? », « Taux de change »\n• Équipe : « Commissions des techniciens », « Installations à faire », « Livraisons en retard », « Fournisseurs », « Prix d\'achat en hausse », « Écarts d\'inventaire », « Vendeur du mois », « Messages à envoyer », « Meilleur jour de vente », « Ventes à faire », « Dettes anciennes », « Prix conseillés », « Quand commander ? », « Rapport de la semaine », « Caisse du soir »\n• Publicité : « Mes campagnes rapportent ? », « Écris une pub Facebook », « D\'où viennent mes clients ? »\n• Actions : « Nouvelle facture pour Marie », « Nouveau client », « Ouvre les devis »\n• Aide : « Comment créer un devis ? », « Où sont les contrats ? »\n\nChaque assistant a aussi sa propre barre de questions : posez-y une question sur son domaine, ou « quoi de neuf ? » pour un résumé.';
+    if (/\binstall/.test(q) && !/^(comment|ou )/.test(q) && !/technicien|commission|a faire|pas faites?|en attente|vendues?/.test(q) && App.canView('aiinst')) return App.aiInstAnswer(q);
     if (/\b(pub|pubs|publicite|campagne|annonce)s?\b|facebook|tiktok|instagram|marketing/.test(q) && !/^(comment|ou )/.test(q)) { if (/ecri|texte|redige|fais|propose|annonce/.test(q) && App.canView('aiadtext')) return { t: 'Choisissez le produit et le réseau dans « Textes de pub » : l\'annonce est écrite avec vos prix et votre numéro, prête à copier.\n\n' + App.aiAdText({ pid: '', ch: /tiktok/.test(q) ? 'TikTok' : /instagram/.test(q) ? 'Instagram' : /whatsapp/.test(q) ? 'WhatsApp' : 'Facebook', promo: '' }).texts[0], links: [['aiadtext', '', 'Ouvrir Textes de pub']] };
       if (App.canView('aiads')) { const K = App.aiAds(); return { t: (K.C.length ? `${K.C.length} campagne(s).` + (K.best && money ? ` La meilleure : « ${K.best.name} », ${App.nf(K.best.roi, 1)} $ de ventes pour 1 $ dépensé.` : '') : 'Aucune campagne enregistrée.') + (K.total ? `\nNouveaux clients sur 90 jours : ${K.CH.map(x => `${x.k || 'non renseigné'} ${x.n}`).join(', ')}.` : ''), links: [['aiads', '', 'Ouvrir Publicité']] }; } }
     if (/ventes? a faire|a qui (vendre|proposer)|clients? a (relancer pour|recontacter)|proposer (l )?abonnement|anciens? clients?/.test(q) && App.canView('aiupsell')) { const K = App.aiUpsell(); return { t: K.L.length ? `${K.L.length} client(s) à qui proposer quelque chose : ${K.abo.length} pour l'abonnement géré, ${K.back.length} anciens abonnés, ${K.old.length} clients qui ne reviennent plus.` : 'Aucune vente à proposer pour l\'instant.', links: [['aiupsell', '', 'Ouvrir Ventes à faire']] }; }
@@ -834,7 +835,7 @@
 
   // ---------- Techniciens et installations ----------
   App.aiTech = () => {
-    const r = month(0), t = App.today(), I = App.db.installs || [], T = App.db.technicians || [], nm = s => String(s || '').trim().toLowerCase();
+    const r = month(0), t = App.today(), I = (App.db.installs || []).filter(x => !x.planned), T = App.db.technicians || [], nm = s => String(s || '').trim().toLowerCase();
     const jobsOf = x => I.filter(j => (j.techId && j.techId === x.id) || (!j.techId && nm(j.tech) && nm(j.tech) === nm(x.name)));
     const comm = (x, j) => j.techPaid ? (+j.techComm || 0) : x.ctype === 'pct' ? Math.round((+j.price || 0) * (+x.cval || 0)) / 100 : x.ctype === 'fixed' ? (+x.cval || 0) : 0;
     const L = T.map(x => { const J = jobsOf(x), due = J.filter(j => !j.techPaid).reduce((a, j) => a + comm(x, j), 0); return { x, n: J.length, month: J.filter(j => App.inRange(j.date, r)).length, n90: J.filter(j => j.date >= App.addDays(t, -89)).length, due, paid: J.filter(j => j.techPaid).reduce((a, j) => a + (+j.techComm || 0), 0), last: J.reduce((m, j) => j.date > m ? j.date : m, '') }; });
@@ -940,6 +941,7 @@
     ['money', '💰', 'Argent', 'Objectifs, caisse, budget, bénéfices, simulation, contrôle, équipe', [['aifin', 'Résumé'], ['aigoal', 'Objectifs'], ['aicash', 'Caisse'], ['aiexp', 'Dépenses'], ['aibudget', 'Budget'], ['aieve', 'Caisse du soir'], ['aiprofit', 'Bénéfices'], ['aiforecast', 'Prévisions'], ['aisim', 'Et si… ?'], ['aidup', 'Doublons'], ['aicheck', 'Contrôle'], ['aiteam', 'Équipe']]],
     ['people', '👥', 'Clients', 'Messages prêts, ventes à faire, dettes, devis, livraisons', [['airisk', 'Risques et alertes'], ['aimsg', 'Messages prêts'], ['aiupsell', 'Ventes à faire'], ['aiaging', 'Dettes anciennes'], ['aiquotes', 'Devis à relancer'], ['aideliv', 'Livraisons'], ['aicom', 'Meilleurs clients']]],
     ['subs', '📡', 'Abonnés', 'Expirations, fidélité, départs, matériel, techniciens', [['aisubs', 'Expirations'], ['aichurn', 'Fidélité et départs'], ['aigear', 'Matériel'], ['aitech', 'Techniciens']]],
+    ['inst', '🔧', 'Installations', 'Toutes les installations, aussi pour les clients d\'autres entreprises : registre, repères, anciennes', [['aiinst', 'Registre'], ['aiinstzone', 'Repères'], ['aiinstold', 'Anciennes']]],
     ['aistock', '📦', 'Stock', 'Quoi commander et quand, prix conseillés, fournisseurs, écarts', [['aistock', 'Stock'], ['aiorder', 'Calendrier'], ['aiprice', 'Prix conseillés'], ['aisupply', 'Fournisseurs'], ['aidrift', 'Écarts']]],
     ['airep', '📝', 'Rapport du mois', 'Semaine, résumé du mois, tendances, clôture', [['airep', 'Rapport'], ['aiweek', 'Semaine'], ['aitrend', 'Tendances'], ['aiclose', 'Clôture du mois']]],
     ['ads', '📣', 'Publicité', 'Campagnes, d\'où viennent les clients, textes de pub prêts', [['aiads', 'Campagnes'], ['aiadtext', 'Textes de pub']]]
@@ -1297,6 +1299,180 @@
     if (App.can('finance') && App.canView('aiaging')) { const K = App.aiAging(); if (K.risk > 0) M.items.push({ ic: '⏳', t: 'Dettes de plus de 90 jours', d: `${$u(K.risk)} à récupérer`, v: 'aiaging', w: 1 }); }
     if (App.canView('aiorder')) { const K = App.aiOrder(); if (K.now.length) M.items.push({ ic: '🗓️', t: 'À commander aujourd\'hui', d: K.now.slice(0, 3).map(x => x.p.name).join(', ') + (K.now.length > 3 ? '…' : ''), v: 'aiorder', w: 1 }); }
     M.items.sort((a, b) => b.w - a.w); return M; }; }
+  // ---------- Installations: one register for every installation, CISPOLstore clients and clients sent by other companies ----------
+  const nz = s => String(s || '').trim();
+  const instMatch = (x, q) => { const w = norm(q).split(/\s+/).filter(Boolean); if (!w.length) return true; const h = norm([App.instWho(x), App.instPhone(x), App.instSrc(x), App.instAddr(x), App.instZone(x), x.serial, x.acc, x.tech, x.kind, x.gps, x.obs, x.date].join(' ')); return w.every(k => h.includes(k)); };
+  App.instMatch = instMatch;
+  App.aiInst = () => {
+    const I = App.db.installs || [], t = App.today(), done = I.filter(x => !x.planned), plan = I.filter(x => x.planned).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+    const count = f => { const m = {}; done.forEach(x => { const k = nz(f(x)); if (k) m[k] = (m[k] || 0) + 1; }); return Object.entries(m).sort((a, b) => b[1] - a[1]); };
+    return { I, done, plan, late: plan.filter(x => x.date < t), today: plan.filter(x => x.date === t), month: done.filter(x => App.inRange(x.date, month(0))), prev: done.filter(x => App.inRange(x.date, month(1))), src: count(App.instSrc), kind: count(x => x.kind), ext: I.filter(x => App.instSrc(x) !== 'CISPOLstore'), noZone: done.filter(x => !App.instAddr(x) && !App.instZone(x)), noGps: done.filter(x => !x.gps), noTech: done.filter(x => !nz(x.tech)), guess: I.filter(x => x.guess) };
+  };
+  App.views.aiinst = (p = {}) => {
+    const K = App.aiInst(), q = nz(p.q != null ? p.q : p.id), f = p.f || 'all';
+    const L = K.I.filter(x => f === 'plan' ? x.planned : f === 'cis' ? App.instSrc(x) === 'CISPOLstore' : f === 'ext' ? App.instSrc(x) !== 'CISPOLstore' : !(!q && x.planned)).filter(x => instMatch(x, q)).sort((a, b) => b.date.localeCompare(a.date));
+    const G = {}; L.slice(0, 80).forEach(x => (G[x.date.slice(0, 7)] = G[x.date.slice(0, 7)] || []).push(x));
+    const FL = [['all', 'Toutes'], ['plan', `Prévues · ${K.plan.length}`], ['cis', 'CISPOLstore'], ['ext', `Autres entreprises · ${K.ext.length}`]];
+    return {
+      title: 'Installations', back: 'ai', nav: 'more',
+      html: hero('🔧 Registre des installations', `${K.done.length} installation(s) enregistrée(s) · ${K.month.length} ce mois · ${K.plan.length} prévue(s). Clients CISPOLstore et clients envoyés par d'autres entreprises.`)
+        + '<div class="bar" style="margin:0 0 10px"><button class="btn" data-act="newinst" style="flex:1">+ Nouvelle installation</button></div>'
+        + `<form id="ii_form" class="bar" style="margin:0 0 8px" onsubmit="return false"><input id="ii_q" class="inp" style="flex:1;min-width:0" value="${esc(q)}" placeholder="Chercher : nom, téléphone, quartier, n° de série, UAC…" autocomplete="off"><button type="submit" class="btn sec" data-act="ii_find" data-f="${f}">🔎</button></form>`
+        + `<div class="chips" style="flex-wrap:wrap;margin-bottom:10px">${FL.map(([k, l]) => `<button class="chip ${k === f ? 'on' : ''}" data-act="ii_f" data-f="${k}">${l}</button>`).join('')}</div>`
+        + (f === 'all' && !q && K.plan.length ? card(`📅 À venir · ${K.plan.length}${K.late.length ? ` <span class="pill bad">${K.late.length} en retard</span>` : ''}`, `<div class="list">${K.plan.slice(0, 10).map(App.instItem).join('')}</div>`) : '')
+        + (L.length ? Object.keys(G).map(k => `<h2 class="sec">${MONTHS[+k.slice(5, 7) - 1]} ${k.slice(0, 4)} · ${G[k].length}</h2><div class="list">${G[k].map(App.instItem).join('')}</div>`).join('') + (L.length > 80 ? `<p class="mut">… et ${L.length - 80} autre(s) : affinez la recherche.</p>` : '')
+          : `<div class="empty">${q || f !== 'all' ? 'Aucune installation ne correspond.' : 'Aucune installation enregistrée. Touchez « + Nouvelle installation » à chaque pose, et retrouvez les anciennes dans l\'onglet « Anciennes ».'}</div>`)
+        + (!q && f === 'all' && K.src.length ? card('🏢 Par entreprise d\'origine', K.src.map(([k, n]) => row(esc(k), n, `<small class="mut">${pct(n, K.done.length)} %</small>`)).join('')) : '')
+        + (!q && f === 'all' && K.kind.length > 1 ? card('🧰 Par type', K.kind.map(([k, n]) => row(esc(k), n)).join('')) : '')
+        + tips([K.late.length && `${K.late.length} installation(s) prévue(s) ont dépassé leur date : marquez-les faites ou changez la date.`, K.noZone.length && `${K.noZone.length} installation(s) sans adresse ni quartier : ajoutez-les pour retrouver le lieu plus tard.`, K.done.length && K.noGps.length && `${K.noGps.length} installation(s) sans position GPS : sur place, ouvrez l'installation, « Modifier », puis « 📍 Ma position ».`, K.guess.length && `${K.guess.length} ancienne(s) installation(s) ont une date approximative : ouvrez-les pour la corriger.`, K.ext.length && `${K.ext.length} installation(s) pour des clients d'autres entreprises : proposez-leur vos abonnements, votre matériel et votre service après-vente.`])
+    };
+  };
+  App.actions.ii_find = d => { const e = document.getElementById('ii_q'); App.go('aiinst', { q: e ? e.value : '', f: d.f || 'all' }, true); };
+  App.actions.ii_f = d => { const e = document.getElementById('ii_q'); App.go('aiinst', { q: e ? e.value : '', f: d.f }, true); };
+  App.actions.ii_zone = d => App.go('aiinst', { q: d.q || '' });
+
+  // places: by town and district, GPS positions, export
+  App.aiInstZones = () => {
+    const K = App.aiInst(), by = {};
+    K.done.forEach(x => { const cn = nz(App.instCity(x)), qn = nz(App.instQuarter(x)), ck = norm(cn) || '~', C = by[ck] = by[ck] || { name: cn || 'Ville non précisée', n: 0, q: {} }, qk = norm(qn) || '~', Q = C.q[qk] = C.q[qk] || { name: qn || 'Quartier non précisé', search: qn, n: 0, last: '' }; C.n++; Q.n++; if (x.date > Q.last) Q.last = x.date; });
+    return { K, cities: Object.values(by).sort((a, b) => b.n - a.n), gps: K.done.filter(x => x.gps).sort((a, b) => b.date.localeCompare(a.date)) };
+  };
+  App.views.aiinstzone = () => {
+    const Z = App.aiInstZones(), nq = Z.cities.reduce((a, c) => a + Object.keys(c.q).filter(k => k !== '~').length, 0);
+    return {
+      title: 'Installations', back: 'ai', nav: 'more',
+      html: hero('📍 Repères et zones', `${nq} quartier(s) · ${Z.gps.length} installation(s) avec position GPS.`)
+        + (Z.cities.length ? Z.cities.map(c => card(`🏙️ ${esc(c.name)} · ${c.n}`, `<div class="list">${Object.values(c.q).sort((a, b) => b.n - a.n).map(Q => `<button class="item" data-act="ii_zone" data-q="${esc(Q.search || '')}"><div class="grow"><b>${esc(Q.name)}</b><small>dernière le ${App.fdate(Q.last)}</small></div><b>${Q.n}</b></button>`).join('')}</div>`)).join('') : '<div class="empty">Aucune installation faite enregistrée.</div>')
+        + (Z.gps.length ? card(`📌 Positions GPS · ${Z.gps.length}`, `<div class="list">${Z.gps.slice(0, 30).map(x => `<div class="item"><div class="grow"><b>${esc(App.instWho(x))}</b><small>${App.fdate(x.date)}${App.instZone(x) ? ' · ' + esc(App.instZone(x)) : ''} · ${esc(x.gps)}</small></div><a class="btn sm sec" href="${esc(App.instMap(x))}" target="_blank" rel="noopener" style="text-decoration:none">🗺️ Carte</a></div>`).join('')}</div>`) : '')
+        + (Z.K.I.length ? '<div class="bar" style="margin:0 0 10px"><button class="btn sec" data-act="ii_csv" style="flex:1">⬇️ Exporter le registre (Excel / CSV)</button></div>' : '')
+        + tips([Z.K.noGps.length && Z.K.done.length && `${Z.K.noGps.length} installation(s) sans GPS. La position permet d'y retourner sans appeler le client, même quand il n'y a pas d'adresse.`, Z.K.noZone.length && `${Z.K.noZone.length} installation(s) sans quartier : elles sont dans « Quartier non précisé ».`])
+    };
+  };
+  const COLS = ['Date', 'Heure', 'Statut', 'Client', 'Téléphone', 'Entreprise d\'origine', 'Type', 'Technicien', 'Adresse', 'Quartier', 'Ville', 'GPS', 'N° de série', 'Compte Starlink', 'Prix ($)', 'Observations'];
+  App.actions.ii_csv = () => App.download(`installations-${App.today()}.csv`, App.csv([COLS, ...(App.db.installs || []).slice().sort((a, b) => a.date.localeCompare(b.date)).map(x => [x.date, x.time || '', x.planned ? 'Prévue' : 'Faite', App.instWho(x), App.instPhone(x), App.instSrc(x), x.kind || '', x.tech || '', App.instAddr(x), App.instQuarter(x), App.instCity(x), x.gps || '', x.serial || (App.instClient(x) || {}).serial || '', x.acc || (App.instClient(x) || {}).acc || '', x.price || 0, x.obs || ''])]), 'text/csv');
+  App.actions.ii_model = () => App.download('modele-installations.csv', App.csv([COLS, ['2025-03-14', '10:00', 'Faite', 'Exemple Client', '0990000000', 'UAC', 'Installation Starlink', 'Nom du technicien', 'Av. Exemple n° 1', 'Exemple', 'Kinshasa', '-4.3250, 15.3222', 'EXEMPLE123', 'ACC-EXEMPLE', '50', 'Ligne d\'exemple : remplacez-la']]), 'text/csv');
+
+  // past installations: from invoices, client files and an old file (CSV)
+  App.aiInstOld = () => {
+    const I = App.db.installs || [], has = new Set(I.map(x => x.invoiceId).filter(Boolean));
+    const near = (cid, d) => I.some(x => x.clientId === cid && Math.abs(App.diff(x.date, d)) <= 60);
+    const inv = App.db.invoices.filter(i => App.live(i) && i.clientId && App.client(i.clientId) && !has.has(i.id) && (i.lines || []).some(l => /install/i.test(l.desc || '')) && !near(i.clientId, i.date)).sort((a, b) => b.date.localeCompare(a.date));
+    const cli = App.db.clients.filter(c => (c.type === 'gere' || c.type === 'install') && !I.some(x => x.clientId === c.id) && !inv.some(i => i.clientId === c.id));
+    return { inv, cli };
+  };
+  const fromInv = i => ({ id: App.uid(), clientId: i.clientId, date: i.date, kind: 'Installation Starlink', tech: '', techId: '', price: App.instFee(i) > 0 ? App.conv(App.instFee(i), i.currency, 'USD', App.rateOf(i)) : 0, materials: [], invoiceId: i.id, obs: 'Retrouvée depuis la facture ' + i.number, guess: true });
+  const fromCli = c => ({ id: App.uid(), clientId: c.id, date: c.start || c.created || App.today(), kind: 'Installation Starlink', tech: '', techId: '', price: 0, materials: [], invoiceId: '', obs: 'Retrouvée depuis la fiche client', guess: true });
+  const addOld = (L, what) => { if (!L.length) return; L.forEach(o => { App.db.installs.push(o); App.log(o.clientId, 'Installation ajoutée au registre (' + what + ')'); }); App.save(); App.toast(`${L.length} installation(s) ajoutée(s) au registre`); App.refresh(); };
+  App.actions.ii_addinv = d => { const i = App.invoice(d.id); if (i) addOld([fromInv(i)], 'facture'); };
+  App.actions.ii_addcli = d => { const c = App.client(d.id); if (c) addOld([fromCli(c)], 'fiche client'); };
+  App.actions.ii_addall = () => { const O = App.aiInstOld(), n = O.inv.length + O.cli.length; if (n && App.confirm(`Ajouter ${n} ancienne(s) installation(s) au registre ? Leur date est approximative (date de la facture ou de début de l'abonnement) : vous pourrez la corriger.`)) addOld(O.inv.map(fromInv).concat(O.cli.map(fromCli)), 'ancienne installation'); };
+  const parseCsv = text => {
+    text = String(text || '').replace(/^\uFEFF/, ''); const first = text.split(/\r?\n/)[0] || '', sep = [';', '\t', ','].sort((a, b) => first.split(b).length - first.split(a).length)[0], R = []; let r = [], c = '', qt = false;
+    for (let i = 0; i < text.length; i++) { const ch = text[i]; if (qt) { if (ch === '"') { if (text[i + 1] === '"') { c += '"'; i++; } else qt = false; } else c += ch; } else if (ch === '"') qt = true; else if (ch === sep) { r.push(c); c = ''; } else if (ch === '\n' || ch === '\r') { if (ch === '\r' && text[i + 1] === '\n') i++; r.push(c); R.push(r); r = []; c = ''; } else c += ch; }
+    if (c || r.length) { r.push(c); R.push(r); } return R.filter(x => x.some(v => v.trim()));
+  };
+  const pdate = s => { s = nz(s); let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/), y, mo, d; if (m) [, y, mo, d] = m; else if ((m = s.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})\b/))) { [, d, mo, y] = m; if (y.length === 2) y = '20' + y; } else return ''; if (+mo < 1 || +mo > 12 || +d < 1 || +d > 31) return ''; return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`; };
+  const HEAD = [['date', /^date/], ['time', /^heure/], ['status', /^(statut|etat)/], ['src', /^(entreprise|provenance|origine|source|societe|partenaire)/], ['phone', /^(tel|phone|contact|numero)/], ['name', /^(client|nom)/], ['kind', /^type/], ['tech', /^(technicien|installateur)/], ['quarter', /^quartier/], ['city', /^(ville|commune)/], ['gps', /^(gps|position|coordonnee)/], ['serial', /serie|serial/], ['acc', /^(compte|acc)/], ['addr', /^(adresse|repere|lieu)/], ['price', /^(prix|montant|cout)/], ['obs', /^(obs|note|remarque|commentaire)/]];
+  App.instImport = text => {
+    const R = parseCsv(text); if (R.length < 2) return { err: 'Le fichier est vide.' };
+    const H = R[0].map(h => { const k = norm(h).trim(), f = HEAD.find(([, re]) => re.test(k)); return f ? f[0] : ''; });
+    if (!H.includes('name') || !H.includes('date')) return { err: 'Colonnes « Date » et « Client » introuvables : téléchargez le modèle et gardez ses titres de colonnes.' };
+    const seen = new Set((App.db.installs || []).map(x => norm(App.instWho(x)) + '|' + x.date)), add = [], dig = s => String(s || '').replace(/\D/g, '').slice(-9); let skip = 0;
+    R.slice(1).forEach(r => {
+      const o = {}; H.forEach((k, i) => { if (k && r[i] != null && !o[k]) o[k] = nz(r[i]); }); const date = pdate(o.date);
+      if (!o.name || !date || /^exemple/i.test(o.name)) { skip++; return; } const key = norm(o.name) + '|' + date; if (seen.has(key)) { skip++; return; } seen.add(key);
+      const c = App.db.clients.find(c => (dig(o.phone) && dig(c.phone) === dig(o.phone)) || norm(App.cname(c)) === norm(o.name));
+      add.push({ id: App.uid(), clientId: c ? c.id : '', extName: c ? '' : o.name, extPhone: c ? '' : (o.phone || ''), src: o.src && norm(o.src) !== 'cispolstore' ? o.src : '', planned: /prevu|a venir|planifi/.test(norm(o.status)) || date > App.today(), date, time: /^\d{1,2}:\d{2}$/.test(o.time || '') ? o.time.padStart(5, '0') : '', kind: o.kind || 'Installation Starlink', tech: o.tech || '', techId: App.techId(o.tech), addr: o.addr || '', quarter: o.quarter || '', city: o.city || '', gps: o.gps || '', serial: o.serial || '', acc: o.acc || '', price: Math.max(0, +String(o.price || '').replace(/[^\d.,]/g, '').replace(',', '.') || 0), materials: [], invoiceId: '', obs: o.obs || '', imported: true });
+    });
+    return { add, skip };
+  };
+  App.actions.ii_import = () => {
+    const e = document.getElementById('ii_file'), file = e && e.files && e.files[0]; if (!file) return App.toast('Choisissez d\'abord votre fichier (CSV)');
+    if (/\.xlsx?$/i.test(file.name)) return App.toast('Fichier Excel : enregistrez-le d\'abord « au format CSV » (Fichier → Enregistrer sous), puis importez le CSV');
+    file.text().then(text => { const R = App.instImport(text); if (R.err) return App.toast(R.err);
+      if (!R.add.length) return App.toast(`Aucune nouvelle installation${R.skip ? ` (${R.skip} ligne(s) ignorée(s) : déjà enregistrée(s), sans nom ou sans date)` : ''}`);
+      if (!App.confirm(`Ajouter ${R.add.length} installation(s) au registre ?${R.skip ? ` ${R.skip} ligne(s) ignorée(s) : déjà enregistrée(s), sans nom ou sans date.` : ''}`)) return;
+      R.add.forEach(o => App.db.installs.push(o)); App.save(); App.toast(`${R.add.length} installation(s) importée(s)`); App.go('aiinst', {}, true); }).catch(() => App.toast('Impossible de lire ce fichier'));
+  };
+  App.views.aiinstold = () => {
+    const O = App.aiInstOld(), n = O.inv.length + O.cli.length, money = App.can('finance');
+    return {
+      title: 'Installations', back: 'ai', nav: 'more',
+      html: hero('🗂️ Anciennes installations', 'Retrouvez les installations du passé dans vos factures, vos fiches clients et vos anciens fichiers, et rangez-les dans le registre.')
+        + (n ? `<div class="bar" style="margin:0 0 10px"><button class="btn" data-act="ii_addall" style="flex:1">🗂️ Tout ajouter au registre (${n})</button></div>` : '')
+        + (O.inv.length ? card(`🧾 Factures d'installation sans fiche · ${O.inv.length}`, `<div class="list">${O.inv.slice(0, 30).map(i => `<div class="item"><div class="grow"><b>${esc(App.cname(App.client(i.clientId)))}</b><small>${esc(i.number)} · ${App.fdate(i.date)}${money && App.instFee(i) > 0 ? ' · ' + App.fmt(App.instFee(i), i.currency) : ''}</small></div><button class="btn sm sec" data-act="ii_addinv" data-id="${i.id}">Ajouter</button></div>`).join('')}</div>${O.inv.length > 30 ? `<p class="mut">… et ${O.inv.length - 30} autre(s).</p>` : ''}`) : '')
+        + (O.cli.length ? card(`👤 Clients installés sans fiche d'installation · ${O.cli.length}`, `<div class="list">${O.cli.slice(0, 30).map(c => `<div class="item"><div class="grow"><b>${esc(App.cname(c))}</b><small>${esc(App.typeName ? App.typeName(c) : '')}${c.start ? ' · abonnement depuis le ' + App.fdate(c.start) : ''}${c.quarter ? ' · ' + esc(c.quarter) : ''}</small></div><button class="btn sm sec" data-act="ii_addcli" data-id="${c.id}">Ajouter</button></div>`).join('')}</div>${O.cli.length > 30 ? `<p class="mut">… et ${O.cli.length - 30} autre(s).</p>` : ''}`) : '')
+        + (!n ? '<div class="empty">Toutes les installations de vos factures et de vos clients sont déjà dans le registre.</div>' : '')
+        + card('📥 Importer un ancien fichier', `<p class="mut" style="margin:0 0 8px">Vous avez une liste d'installations dans Excel ou un cahier recopié ? Enregistrez-la au format CSV avec les colonnes du modèle (au moins « Date » et « Client »), puis importez-la. Les clients d'autres entreprises (UAC…) vont dans la colonne « Entreprise d'origine ». Les lignes déjà enregistrées sont ignorées.</p>
+          <input type="file" id="ii_file" accept=".csv,text/csv,.txt" style="max-width:100%"><div class="bar" style="margin-top:8px"><button class="btn" data-act="ii_import" style="flex:1">📥 Importer</button><button class="btn sec" data-act="ii_model">⬇️ Modèle</button></div>`)
+        + tips([n && 'Les dates retrouvées sont approximatives (date de la facture ou du début de l\'abonnement) : elles sont marquées « à vérifier » dans le registre.', 'Une fois ajoutées, complétez le quartier, le technicien et la position GPS : vous retrouverez chaque lieu en un instant.'])
+    };
+  };
+
+  // ---------- Guide: every assistant, what it does and what to fill in ----------
+  const GUIDE = {
+    aimorning: ['La liste du jour, la plus urgente en premier : abonnements, dettes, fonds à payer, devis, messages, installations prévues, produits à commander.', 'Rien : tout vient de vos données.'],
+    aifin: ['La situation du mois comparée au mois dernier : ventes, encaissé, dépenses, reste à encaisser.', 'Rien.'],
+    aigoal: ['L\'avancement vers l\'objectif de ventes et d\'abonnés du mois, et ce qu\'il faut vendre par jour.', 'Fixer l\'objectif du mois.'],
+    aicash: ['L\'argent disponible, les écarts de caisse et ce qu\'il faudra payer bientôt.', 'Faire les clôtures de caisse.'],
+    aiexp: ['Où part l\'argent ce mois, par catégorie, et ce qui a augmenté.', 'Saisir les dépenses avec leur catégorie.'],
+    aibudget: ['Un plafond par catégorie de dépenses : prévient avant le dépassement et estime la fin du mois.', 'Fixer les budgets (bouton dans l\'assistant).'],
+    aieve: ['Le point de la journée : vendu, encaissé, par mode de paiement et par personne.', 'Rien.'],
+    aiprofit: ['Ce qui rapporte vraiment : marge par produit et par client.', 'Le prix d\'achat de chaque produit.'],
+    aiforecast: ['Les ventes et encaissements estimés pour la fin du mois, au rythme actuel.', 'Rien.'],
+    aisim: ['Changez un prix, une dépense ou un volume : l\'effet sur le bénéfice d\'un mois.', 'Rien : changez les chiffres.'],
+    aidup: ['Les paiements saisis deux fois (même montant, même facture ou même référence).', 'Rien.'],
+    aicheck: ['Ce qui sort de l\'ordinaire dans les ventes, la caisse et le journal d\'activité.', 'Administrateur seulement.'],
+    aiteam: ['Ce que chaque profil a fait sur 30 jours : factures, paiements, montants.', 'Que chacun utilise son propre profil.'],
+    airisk: ['Les fonds à payer avant la date limite, les alertes Starlink et la note de paiement de chaque client.', 'Rien.'],
+    aimsg: ['Les messages WhatsApp à envoyer aujourd\'hui, déjà écrits.', 'Le téléphone des clients.'],
+    aiupsell: ['À qui proposer quoi : abonnement à un acheteur de kit, retour d\'un ancien abonné, client qui n\'achète plus.', 'Le téléphone des clients.'],
+    aiaging: ['Ce qu\'on vous doit, classé par ancienneté, avec le message de relance.', 'Rien.'],
+    aiquotes: ['Les devis et pro forma sans réponse, le plus ancien en premier.', 'Rien.'],
+    aideliv: ['Les délais, les retards, les livreurs les plus fiables et l\'argent encaissé à la livraison.', 'Renseigner les livraisons.'],
+    aicom: ['Sur 90 jours : qui achète le plus, quoi, et qui relancer.', 'Rien.'],
+    aisubs: ['Les abonnements actifs et ceux qui expirent bientôt.', 'Les dates d\'abonnement.'],
+    aichurn: ['Qui risque de partir, qui est parti, et le message pour le garder.', 'Rien.'],
+    aigear: ['Les kits des abonnés et les fiches où manque le compte Starlink ou le numéro de série.', 'Compte et n° de série sur la fiche.'],
+    aitech: ['Les installations par technicien et les commissions à payer.', 'Le technicien sur chaque installation.'],
+    aiinst: ['Le registre de toutes les installations : clients CISPOLstore et clients d\'autres entreprises (UAC…), à venir et faites, avec recherche.', 'Chaque installation : client, date, entreprise d\'origine, lieu.'],
+    aiinstzone: ['Les installations par ville et par quartier, les positions GPS et l\'export du registre.', 'Le quartier et la position GPS (bouton « 📍 Ma position »).'],
+    aiinstold: ['Retrouve les anciennes installations dans les factures et les fiches clients, et importe vos anciens fichiers.', 'Rien, ou un fichier CSV.'],
+    aistock: ['Les produits bientôt épuisés et la quantité à commander, d\'après les ventes de 90 jours.', 'Un stock à jour.'],
+    aiorder: ['La date à laquelle commander chaque produit, selon le délai du fournisseur.', 'Le délai de livraison du fournisseur.'],
+    aiprice: ['Le prix qui donne votre marge visée, produit par produit.', 'Le prix d\'achat ; la marge visée se règle.'],
+    aisupply: ['Les prix d\'achat comparés entre fournisseurs sur 12 mois.', 'Le fournisseur sur les entrées de stock.'],
+    aidrift: ['Les écarts entre stock compté et stock prévu.', 'Faire des inventaires.'],
+    airep: ['Le résumé du mois écrit avec vos chiffres, à copier ou envoyer.', 'Rien.'],
+    aiweek: ['Les 7 derniers jours comparés aux 7 d\'avant, à partager sur WhatsApp.', 'Rien.'],
+    aitrend: ['Vos meilleurs jours, heures et mois de vente sur 6 mois.', 'Rien.'],
+    aiclose: ['La liste des points à vérifier avant de fermer le mois.', 'Cocher chaque point.'],
+    aiads: ['Ce que rapporte chaque publicité et d\'où viennent vos nouveaux clients.', 'La campagne (canal, dates, budget) et « Comment nous a-t-il connu ? » sur chaque client.'],
+    aiadtext: ['Des annonces prêtes pour Facebook, Instagram, TikTok et WhatsApp, avec vos prix et votre numéro.', 'Choisir le canal, le produit et l\'offre.']
+  };
+  App.views.aiguide = () => {
+    const G = App.aiGroups(), n = G.reduce((a, g) => a + g.tabs.length, 0);
+    return {
+      title: 'Guide des assistants', back: 'ai', nav: 'more',
+      html: hero('📘 Guide des assistants', `${n} assistants dans ${G.length} groupes : ce que fait chacun et ce qu'il faut remplir pour qu'il marche. Touchez un assistant pour l'ouvrir.`)
+        + G.map(g => card(`${g.ico} ${esc(g.title)} · ${g.tabs.length}`, `<p class="mut" style="margin:0 0 6px">${esc(g.sub)}</p><div class="list">${g.tabs.map(([v, l]) => { const D = GUIDE[v] || ['', '']; return `<button class="item" data-act="go" data-v="${v}"><div class="grow"><b>${esc(l)}</b><small style="white-space:normal">${esc(D[0])}</small>${D[1] ? `<small style="white-space:normal">📝 À remplir : ${esc(D[1])}</small>` : ''}</div><span class="mut">›</span></button>`; }).join('')}</div>`)).join('')
+        + card('🗣️ Les questions', '<p style="margin:0">Dans chaque groupe, une barre de questions répond en français simple : « combien j\'ai encaissé cette semaine ? », « qui me doit le plus ? », « installations UAC ».</p>')
+    };
+  };
+  App.aiGuide = GUIDE;
+  App.aiInstAnswer = q => {
+    const K = App.aiInst(), t = App.today(), lk = [['aiinst', '', 'Ouvrir le registre']], one = x => `• ${App.fdate(x.date)}${x.time ? ' ' + x.time : ''} : ${App.instWho(x)}${App.instSrc(x) !== 'CISPOLstore' ? ' [' + App.instSrc(x) + ']' : ''}${App.instZone(x) ? ' (' + App.instZone(x) + ')' : ''}${x.tech ? ' · ' + x.tech : ''}${x.planned && x.date < t ? ' · en retard' : ''}`;
+    if (/prevue?s?|a venir|planifie|demain|aujourd/.test(q)) { const L = /demain/.test(q) ? K.plan.filter(x => x.date === App.addDays(t, 1)) : /aujourd/.test(q) ? K.plan.filter(x => x.date <= t) : K.plan; return { t: L.length ? `${L.length} installation(s) prévue(s) :\n` + L.slice(0, 10).map(one).join('\n') : 'Aucune installation prévue.', links: lk }; }
+    if (/sans (gps|position|adresse|quartier)/.test(q)) { const L = /gps|position/.test(q) ? K.noGps : K.noZone; return { t: `${L.length} installation(s) ${/gps|position/.test(q) ? 'sans position GPS' : 'sans adresse ni quartier'}.` + (L.length ? '\n' + L.slice(0, 8).map(one).join('\n') : ''), links: lk }; }
+    const STOP = /^(installations?|installe(e|es|s)?|installer|de|des|du|d|chez|pour|la|le|les|l|a|au|aux|en|quelles?|quels?|liste|combien|mes|nos|on|j|ai|avons|fait|faites?|registre|toutes?|tous|ce|cette|mois|dernier|annee|semaine|par|qui|sont|est)$/;
+    const term = q.replace(/[^a-z0-9\s-]/g, ' ').split(/\s+/).filter(w => w && !STOP.test(w)).join(' ');
+    if (term) { const L = K.I.filter(x => App.instMatch(x, term)).sort((a, b) => b.date.localeCompare(a.date)); return { t: L.length ? `${L.length} installation(s) trouvée(s) pour « ${term} » :\n` + L.slice(0, 10).map(one).join('\n') + (L.length > 10 ? `\n… et ${L.length - 10} autre(s).` : '') : `Aucune installation trouvée pour « ${term} ».`, links: [['aiinst', term, 'Voir dans le registre']] }; }
+    return { t: `${K.done.length} installation(s) enregistrée(s) : ${K.month.length} ce mois, ${K.prev.length} le mois dernier.${K.plan.length ? ` ${K.plan.length} prévue(s).` : ''}${K.src.length ? '\nPar entreprise : ' + K.src.slice(0, 5).map(([k, n]) => `${k} ${n}`).join(', ') + '.' : ''}`, links: lk };
+  };
+  { const m4 = App.aiMorning; App.aiMorning = () => { const M = m4();
+    if (App.canView('aiinst')) { const K = App.aiInst(); if (K.today.length) M.items.push({ ic: '🔧', t: 'Installations prévues aujourd\'hui', d: K.today.map(x => App.instWho(x) + (x.time ? ' à ' + x.time : '')).slice(0, 3).join(', ') + (K.today.length > 3 ? '…' : ''), v: 'aiinst', w: 3 }); if (K.late.length) M.items.push({ ic: '📅', t: 'Installations prévues dépassées', d: `${K.late.length} à marquer faites ou à reprogrammer`, v: 'aiinst', w: 2 }); }
+    M.items.sort((a, b) => b.w - a.w); return M; }; }
+
   // ---------- A question bar inside each assistant, answering first within its own domain ----------
   const GQ = {
     aimorning: { ph: 'Une question sur la journée…', hint: 'aujourd hui', chips: ['Que dois-je faire aujourd\'hui ?', 'Paiements du jour', 'Livraisons à faire', 'Sécurité'] },
@@ -1305,6 +1481,7 @@
     subs: { ph: 'Une question sur les abonnés, un abonnement, un technicien…', hint: 'abonnes', chips: ['Abonnements qui expirent', 'Combien d\'abonnés actifs ?', 'Qui risque de partir ?', 'Commissions des techniciens'] },
     aistock: { ph: 'Une question sur un produit, le stock, un fournisseur…', hint: 'stock', chips: ['Quoi commander ?', 'Quand commander ?', 'Prix conseillés', 'Stock dormant', 'Prix d\'achat en hausse', 'Écarts d\'inventaire', 'Fournisseurs'] },
     airep: { ph: 'Une question sur le mois…', hint: 'du mois', chips: ['Rapport de la semaine', 'Clôture du mois', 'Résumé du mois', 'Meilleur jour de vente', 'Bénéfice du mois dernier'] },
+    inst: { ph: 'Une question sur les installations : un client, un quartier, une entreprise…', hint: 'installations', chips: ['Installations prévues', 'Installations ce mois', 'Installations UAC', 'Installations sans GPS'] },
     ads: { ph: 'Une question sur vos publicités…', hint: 'publicite', chips: ['Mes campagnes rapportent ?', 'Écris une pub Facebook', 'Écris une pub TikTok', 'D\'où viennent mes clients ?'] }
   };
   const NOT = /^Je n'ai pas (compris|de réponse exacte)/;
@@ -1317,6 +1494,7 @@
     if (g === 'subs') { const S = App.aiSubs(), C = App.aiChurn(), T = App.aiTech(); L.push(`${S.soon.length} abonnement(s) expirent bientôt, ${S.grace.length} en sursis.`, `${C.risk.filter(x => x.pts >= 4).length} abonné(s) à risque fort de partir.`, `${T.todo.length} installation(s) vendue(s) pas encore faite(s).`); lk.push(['aisubs', '', 'Expirations'], ['aichurn', '', 'Fidélité et départs']); }
     if (g === 'aistock') { const st = App.aiStock(), urg = st.filter(x => x.need > 0 && (x.days <= 14 || x.q <= (x.p.min || 0))), dorm = st.filter(x => x.q > 0 && !x.sold); L.push(urg.length ? `À commander : ${urg.slice(0, 4).map(x => x.p.name).join(', ')}${urg.length > 4 ? '…' : ''}.` : 'Rien à commander pour le moment.', `${dorm.length} produit(s) dorment en stock.`); if (App.can('costs')) { const K = App.aiSupply(); if (K.up.length) L.push(`${K.up.length} prix d'achat en hausse.`); } lk.push(['aistock', '', 'Stock']); }
     if (g === 'airep') { const K = App.aiClose(0); L.push(`Clôture de ${mname(K.r)} : ${K.done} sur ${K.items.length} points en ordre.`); K.items.filter(x => !x.ok).slice(0, 4).forEach(x => L.push(`• ${x.t} : ${x.d}`)); lk.push(['aiclose', '', 'Clôture du mois'], ['airep', '', 'Rapport']); }
+    if (g === 'inst') { const K = App.aiInst(), O = App.aiInstOld(); L.push(`${K.done.length} installation(s) enregistrée(s), ${K.month.length} ce mois.`, K.plan.length ? `${K.plan.length} prévue(s)${K.late.length ? `, dont ${K.late.length} en retard` : ''}.` : 'Aucune installation prévue.'); if (K.src.length) L.push('Par entreprise : ' + K.src.slice(0, 4).map(([k, n]) => `${k} ${n}`).join(', ') + '.'); if (O.inv.length + O.cli.length) L.push(`${O.inv.length + O.cli.length} ancienne(s) installation(s) à ranger dans le registre.`); lk.push(['aiinst', '', 'Registre'], ['aiinstold', '', 'Anciennes']); }
     if (g === 'ads') { const K = App.aiAds(); L.push(K.C.length ? `${K.C.length} campagne(s) enregistrée(s), dont ${K.C.filter(k => k.on).length} en cours.` : 'Aucune campagne enregistrée.'); if (K.best && money) L.push(`Meilleure : « ${K.best.name} », ${App.nf(K.best.roi, 1)} $ de ventes pour 1 $ dépensé.`); if (K.bestCh) L.push(`${K.bestCh.k} amène le plus de nouveaux clients.`); if (K.unknown) L.push(`${K.unknown} nouveau(x) client(s) sans « Comment nous a-t-il connu ? ».`); lk.push(['aiads', '', 'Campagnes'], ['aiadtext', '', 'Textes de pub']); }
     return { t: L.join('\n'), links: lk.filter(x => App.canView(x[0])) };
   };
@@ -1357,6 +1535,6 @@
     title: 'CISPOL AI', back: 'more', nav: 'more',
     html: hero('🤖 CISPOL AI', 'Vos assistants lisent vos factures, paiements, dépenses et stock, et vous disent ce qui compte. Tout est calculé ici : rien ne quitte votre appareil.')
       + (App.canView('aiask') ? `<form id="ai_form" class="bar" style="margin:0 0 12px" onsubmit="return false"><input id="ai_q" class="inp" style="flex:1;min-width:0" placeholder="Posez une question : un client, une facture, un produit…" autocomplete="off"><button type="button" class="btn sec" data-act="ai_mic" title="Parler">🎤</button><button type="submit" class="btn" data-act="ai_send">➤</button></form>` : '')
-      + `<div class="list">${App.aiGroups().map(g => `<button class="item" data-act="ai_group" data-g="${g.id}"><span class="ico avatar" style="background:linear-gradient(135deg,#6d28d9,#a78bfa)">${g.ico}</span><div class="grow"><b>${g.title}</b><small>${g.sub}</small></div><span class="mut">›</span></button>`).join('')}</div>`
+      + `<div class="list">${App.aiGroups().map(g => `<button class="item" data-act="ai_group" data-g="${g.id}"><span class="ico avatar" style="background:linear-gradient(135deg,#6d28d9,#a78bfa)">${g.ico}</span><div class="grow"><b>${g.title}</b><small>${g.sub}</small></div><span class="mut">›</span></button>`).join('')}${App.canView('aiguide') ? '<button class="item" data-act="go" data-v="aiguide"><span class="ico avatar" style="background:linear-gradient(135deg,#12365d,#d5522f)">📘</span><div class="grow"><b>Guide des assistants</b><small>Ce que fait chaque assistant et ce qu\'il faut remplir</small></div><span class="mut">›</span></button>' : ''}</div>`
   });
 })();
