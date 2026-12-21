@@ -48,7 +48,7 @@ const { chromium, devices } = require('playwright'); let f = 0; const ok = (n, c
   await p.evaluate(t => { App.db.installs.push({ id: 'pt', clientId: '', extName: 'Rendez-vous Du Jour', extPhone: '', src: 'UAC', planned: true, date: t, time: '15:00', kind: 'Installation Starlink', tech: 'Tech Exemple', techId: 't1', price: 50, materials: [], invoiceId: '', obs: '' }); App.save(); }, T);
   await p.evaluate(() => App.go('aiinst')); await p.waitForTimeout(150); t = await p.textContent('#view');
   ok('registry: counts in the header', /2 installation\(s\) enregistrée|1 installation\(s\) enregistrée/.test(t) && /2 prévue\(s\)/.test(t), t.slice(0, 300));
-  ok('registry: upcoming card and UAC badge', /À venir · 2/.test(t) && /Client UAC Exemple\s*UAC/.test(t), t.slice(0, 900));
+  ok('registry: upcoming card and UAC badge', /À venir · 2/.test(t) && /Client UAC Exemple\s*🗺️\s*UAC/.test(t), t.slice(0, 900));
   ok('registry: by company of origin', /Par entreprise d'origine/.test(t) && /UAC/.test(t));
   ok('planned jobs are not commissions', await p.evaluate(() => { const K = App.aiTech(); return K.L.find(x => x.x.id === 't1').n === 1 && Math.abs(K.due - 10) < 0.01; }));
   ok('morning: installation planned today', await p.evaluate(() => App.aiMorning().items.some(x => /Installations prévues aujourd'hui/.test(x.t) && /Rendez-vous Du Jour à 15:00/.test(x.d))));

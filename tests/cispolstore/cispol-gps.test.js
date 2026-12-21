@@ -43,6 +43,20 @@ const { chromium, devices } = require('playwright'); let f = 0; const ok = (n, c
   ok('import: Plus Code with the city column', R.add && R.add[0].gps === kin.v, JSON.stringify(R));
   ok('import: link read', R.add && R.add[1].gps === '-4.310000, 15.290000', JSON.stringify(R.add && R.add[1]));
   ok('import: unreadable GPS kept in notes', R.add && R.add[2].gps === '' && /GPS non lu : derrière/.test(R.add[2].obs), JSON.stringify(R.add && R.add[2]));
+  // map logo: shown only where the location is already known
+  await p.evaluate(() => { const t = App.today(); App.db.clients.push({ id: 'c2', type: 'gere', name: 'Client Sans Lieu', phone: '0811000062', created: t }, { id: 'c3', type: 'gere', name: 'Client Adresse', phone: '0811000063', installAddr: 'Av. Exemple 5', created: t });
+    App.db.installs.push({ id: 'i2', clientId: 'c2', date: t, kind: 'Installation Starlink', materials: [] }, { id: 'i3', clientId: 'c3', date: t, kind: 'Installation Starlink', materials: [] }); App.save(); App.go('installs'); }); await p.waitForTimeout(150);
+  const tags = await p.evaluate(() => [...document.querySelectorAll('#view [data-act=instopen]')].map(e => [e.dataset.id, !!e.querySelector('.maptag'), (e.querySelector('.maptag') || {}).title || '']));
+  const tg = id => tags.find(x => x[0] === id) || [];
+  ok('map logo: GPS position', tg(await p.evaluate(() => App.db.installs[0].id))[1] && /GPS/.test(tg(await p.evaluate(() => App.db.installs[0].id))[2]), JSON.stringify(tags));
+  ok('map logo: installation address', tg('i3')[1] && /Adresse/.test(tg('i3')[2]), JSON.stringify(tags));
+  ok('map logo: nothing when no location', tg('i2').length && !tg('i2')[1], JSON.stringify(tags));
+  await p.evaluate(() => App.go('client', { id: 'c3', tab: 'inst' })); await p.waitForTimeout(120);
+  ok('map logo in the client file', await p.evaluate(() => !!document.querySelector('#view [data-act=instopen] .maptag')));
+  await p.evaluate(() => App.go('installs')); await p.waitForTimeout(100); await p.click('#view [data-act=newinst]'); await p.waitForTimeout(150);
+  const opts = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll('#f_c option')].map(o => [o.value, o.textContent])));
+  ok('client list of the form: logo for located clients only', /^🗺️ /.test(opts.c1) && /^🗺️ /.test(opts.c3) && !/🗺️/.test(opts.c2), JSON.stringify(opts));
+  await p.evaluate(() => App.close && App.close());
   ok('no page errors', !errs.length, errs.join(' | '));
   await b.close(); console.log(f ? `${f} FAILED` : 'ALL PASSED'); process.exit(f ? 1 : 0);
 })();
