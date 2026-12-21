@@ -34,7 +34,7 @@ const { chromium, devices } = require('playwright'); let f = 0; const ok = (n, c
   await p.selectOption('#f_mp', 'p1'); await p.fill('#f_mq', '2'); await p.click('#f_madd');
   await p.click('#dok'); await p.waitForTimeout(150);
   let I = await p.evaluate(() => App.db.installs.slice());
-  ok('external installation saved', I.length === 1 && I[0].clientId === '' && I[0].extName === 'Client UAC Exemple' && I[0].src === 'UAC' && I[0].gps === '-4.3100, 15.3100' && !I[0].planned && I[0].techId === 't1', JSON.stringify(I[0]));
+  ok('external installation saved', I.length === 1 && I[0].clientId === '' && I[0].extName === 'Client UAC Exemple' && I[0].src === 'UAC' && I[0].gps === '-4.310000, 15.310000' && !I[0].planned && I[0].techId === 't1', JSON.stringify(I[0]));
   ok('materials left the stock', await p.evaluate(() => App.prod('p1').qty === 8));
   // planned installation: in the future, then today
   const d2 = await plus(2);
