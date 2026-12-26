@@ -42,7 +42,7 @@
   App.n = id => parseFloat(String($(id) ? $(id).value : '').replace(',', '.')) || 0;
   // client list for a <select>; with a search text q only the matching clients (name, ACC, phone, code, accents ignored)
   const nrm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  App.clientMatch = (c, q) => { const n = nrm(q).trim(); return !n || nrm([App.cname(c), c.acc, c.phone, c.phone2, c.code].join(' ')).includes(n); };
+  App.clientMatch = (c, q) => { const n = nrm(q).trim(); return !n || nrm([App.cname(c), c.acc, c.phone, c.phone2, c.code, c.actName].join(' ')).includes(n); };
   App.clientOpts = (withNone, only, q) => [...(withNone ? [['', withNone]] : []), ...App.db.clients.filter(c => (!only || only.includes(c.type)) && App.clientMatch(c, q)).map(c => [c.id, `${App.cname(c)}${c.acc ? ' · ' + c.acc : ''}`])];
   // search box above a client <select>: App.clientFinder(id) gives the HTML, App.wireClientFinder(id, build) connects it once the dialog exists
   App.clientFinder = id => `<div class="fld"><label class="l" for="${id}_q">Rechercher un client</label><input id="${id}_q" placeholder="Nom, téléphone, compte ACC ou code" autocomplete="off" enterkeyhint="search"><div class="mut" id="${id}_n" style="font-size:12px;margin-top:4px"></div></div>`;
@@ -291,9 +291,9 @@
   App.searchAll = raw => {
     const q = norm(raw).trim(), db = App.db; if (!q) return [];
     const g = [];
-    const cl = db.clients.filter(c => match([App.cname(c), c.first, c.last, c.code, c.acc, c.phone, c.phone2, c.address, c.city, c.quarter, c.installAddr, c.serial, c.kit, c.plan, c.article].join(' '), q));
+    const cl = db.clients.filter(c => match([App.cname(c), c.first, c.last, c.code, c.acc, c.phone, c.phone2, c.address, c.city, c.quarter, c.installAddr, c.serial, c.kit, c.plan, c.article, c.actName, c.actDoc].join(' '), q));
     const ok = v => !App.canView || App.canView(v);
-    if (cl.length && ok('clients')) g.push(['Clients', cl.slice(0, 8).map(c => ({ v: 'client', id: c.id, t: App.cname(c), s: [App.typeName(c), c.acc, c.phone].filter(Boolean).join(' · ') }))]);
+    if (cl.length && ok('clients')) g.push(['Clients', cl.slice(0, 8).map(c => ({ v: 'client', id: c.id, t: App.cname(c), s: [App.typeName(c), c.acc, c.phone, c.actName ? '🪪 ' + c.actName : ''].filter(Boolean).join(' · ') }))]);
     const inv = db.invoices.filter(i => match([i.number, App.cname(App.client(i.clientId)), i.lines.map(l => l.desc).join(' ')].join(' '), q));
     if (inv.length && ok('invoices')) g.push(['Factures', inv.slice(-8).reverse().map(i => ({ v: 'invoice', id: i.id, t: i.number, s: `${App.cname(App.client(i.clientId))} · ${App.fmt(App.invTotal(i), i.currency)}` }))]);
     const pr = db.products.filter(p => match([p.name, p.ref, p.cat].join(' '), q));

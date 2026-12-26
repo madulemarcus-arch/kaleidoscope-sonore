@@ -635,3 +635,5 @@ button.sbadge:active { transform:scale(.96); }
 
 /* installation location already known (GPS or address) */
 .maptag { display: inline-block; font-size: .85em; margin-left: 4px; filter: saturate(1.2); vertical-align: 1px; }
+.locline { margin: -4px 0 10px; padding: 8px 10px; border-radius: 10px; font-size: 13px; background: rgba(229,176,68,.14); }
+.locline.ok { background: rgba(46,160,90,.14); }

@@ -245,6 +245,10 @@
   // location already known: GPS position first, else an installation address
   App.instLoc = x => x && x.gps ? 'gps' : (App.instAddr(x) ? 'addr' : '');
   App.clientLoc = c => { if (!c) return ''; const I = (App.db.installs || []).filter(x => x.clientId === c.id); return I.some(x => x.gps) ? 'gps' : (c.installAddr || c.address || I.some(x => x.addr)) ? 'addr' : ''; };
+  App.clientGps = c => { const I = (App.db.installs || []).filter(x => c && x.clientId === c.id && x.gps).sort((a, b) => b.date.localeCompare(a.date)); return I.length ? I[0].gps : ''; };
+  // one visible line under a client picker: is the location already known?
+  App.locLine = c => { if (!c) return ''; const k = App.clientLoc(c), g = App.clientGps(c), a = c.installAddr || c.address || '';
+    return k ? `🗺️ <b>Localisation déjà enregistrée</b>${g ? ' · GPS ' + esc(g) : ''}${a ? ' · ' + esc(a) : ''}` : '📍 <b>Pas encore de localisation</b> : ajoutez l\'adresse ou la position GPS ci-dessous.'; };
   App.locTag = k => k ? ` <span class="maptag" title="${k === 'gps' ? 'Position GPS précisée' : 'Adresse d\'installation précisée'}" aria-label="${k === 'gps' ? 'Position GPS précisée' : 'Adresse précisée'}">🗺️</span>` : '';
   App.instMap = x => { const q = (x && x.gps) || [App.instAddr(x), App.instZone(x)].filter(Boolean).join(', '); return q ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q) : ''; };
   App.instSources = () => [...new Set(['CISPOLstore', ...App.db.installs.map(x => x.src).filter(Boolean)])];
@@ -285,7 +289,7 @@
     const draw = () => { const e = $('mlist'); if (e) e.innerHTML = mats.length ? mats.map((m, i) => `<div class="item"><div class="grow"><b>${esc(App.prod(m.pid).name)}</b></div><b>${m.qty} ${esc(App.prod(m.pid).unit === 'm' ? 'm' : '×')}</b><button type="button" class="btn sm del" data-act="rmmat" data-i="${i}">✕</button></div>`).join('') : '<small class="mut">Aucun matériel utilisé</small>'; };
     App.actions.rmmat = d => { mats.splice(+d.i, 1); draw(); };
     App.modal(isNew ? 'Nouvelle installation' : pre.done ? 'Installation faite' : 'Modifier l\'installation',
-      `${F.sel('f_c', 'Client', cl, cid0)}
+      `${F.sel('f_c', 'Client', cl, cid0)}<div id="f_cloc" class="locline" hidden></div>
        <div id="f_extb"><div class="row">${F.text('f_en', 'Nom du client', was.extName || '')}${F.text('f_ep', 'Téléphone', was.extPhone || '', 'type="tel" inputmode="tel"')}</div></div>
        ${F.text('f_src', 'Entreprise d\'origine (qui envoie ce client)', was.src || '', 'list="srclist" autocomplete="off" placeholder="CISPOLstore, UAC, autre revendeur…"')}${F.list('srclist', App.instSources())}
        <div class="row">${F.sel('f_st', 'Statut', [['done', '✅ Faite'], ['plan', '📅 Prévue']], st0)}${F.date('f_d', 'Date', pre.done && was.date > App.today() ? App.today() : (was.date || App.today()))}${F.text('f_h', 'Heure', was.time || '', 'type="time"')}</div>
@@ -312,13 +316,14 @@
         App.save(); App.toast(o.planned ? 'Installation prévue enregistrée' : 'Installation enregistrée'); App.refresh();
       });
     const sync = () => { $('f_extb').hidden = $('f_c').value !== EXT; const mb = $('f_matb'); if (mb) mb.hidden = $('f_st').value !== 'done'; };
-    $('f_c').onchange = () => { sync(); const c = App.client($('f_c').value); if (c) [['f_ad', c.installAddr || c.address], ['f_qt', c.quarter], ['f_ci', c.city], ['f_se', c.serial], ['f_ac', c.acc]].forEach(([k, v]) => { if (v && !$(k).value) $(k).value = v; }); };
+    $('f_c').onchange = () => { sync(); const c = App.client($('f_c').value), L = $('f_cloc'); L.hidden = !c; L.className = 'locline' + (c && App.clientLoc(c) ? ' ok' : ''); L.innerHTML = App.locLine(c);
+      if (c) [['f_ad', c.installAddr || c.address], ['f_qt', c.quarter], ['f_ci', c.city], ['f_se', c.serial], ['f_ac', c.acc], ['f_gps', App.clientGps(c)]].forEach(([k, v]) => { if (v && !$(k).value) $(k).value = v; }); };
     $('f_st').onchange = () => { sync(); if ($('f_st').value === 'done' && $('f_d').value > App.today()) $('f_d').value = App.today(); };
     $('f_gps').onchange = () => { const e = $('f_gps'), G = App.parseGps(e.value); if (G.err) App.toast(G.err); else if (G.v && G.v !== e.value.trim()) { e.value = G.v; App.toast('📍 Position reconnue : ' + G.v); } };
     $('f_gps').onpaste = () => setTimeout(() => $('f_gps').onchange(), 0);
     $('f_gpsb').onclick = () => { if (!navigator.geolocation) return App.toast('La position n\'est pas disponible sur cet appareil'); App.toast('📍 Recherche de la position…'); navigator.geolocation.getCurrentPosition(p => { $('f_gps').value = `${p.coords.latitude.toFixed(6)}, ${p.coords.longitude.toFixed(6)}`; App.toast('Position ajoutée'); }, () => App.toast('Position refusée ou introuvable : activez la localisation'), { enableHighAccuracy: true, timeout: 15000 }); };
     const add = $('f_madd'); if (add) add.onclick = () => { const q = App.n('f_mq'); if (q > 0 && $('f_mp').value) { mats.push({ pid: $('f_mp').value, qty: q }); draw(); } };
-    sync(); draw(); if (isNew && cid0 && cid0 !== EXT) $('f_c').onchange();
+    sync(); draw(); if (isNew && cid0 && cid0 !== EXT) $('f_c').onchange(); else if (cid0 && cid0 !== EXT) { const c = App.client(cid0), L = $('f_cloc'); if (c) { L.hidden = false; L.className = 'locline' + (App.clientLoc(c) ? ' ok' : ''); L.innerHTML = App.locLine(c); } }
   };
 
   // ---------- CSV ----------
