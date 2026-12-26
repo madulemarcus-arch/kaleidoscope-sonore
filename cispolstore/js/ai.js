@@ -305,7 +305,7 @@
     const fiche = ['client', c.id, 'Ouvrir la fiche de ' + App.cname(c)], N = App.cname(c);
     if (/abonn|expir|renouvel|sursis|coupe|forfait|fin de|actif|termine/.test(q)) return { t: subTxt(c), links: [fiche] };
     if (/telephone|numero|contact|adresse|appeler|joindre|whatsapp|habite|ou est|serie|kit|compte/.test(q)) {
-      const L = [['Code', c.code], ['Type', App.typeName(c)], ['Téléphone', c.phone], ['Téléphone 2', c.phone2], ['Adresse', [c.address, c.quarter, c.city].filter(Boolean).join(', ')], ['Lieu d\'installation', c.installAddr], ['Compte Starlink', c.acc], ['Kit', c.kit], ['N° de série', c.serial], ['Note', c.note]].filter(x => x[1]);
+      const L = [['Code', c.code], ['Type', App.typeName(c)], ['Téléphone', c.phone], ['Téléphone 2', c.phone2], ['Nom de l\'activation', c.actName ? c.actName + (c.actDoc || c.actRel ? ' (' + [c.actDoc, c.actRel].filter(Boolean).join(', ') + ')' : '') : ''], ['Adresse', [c.address, c.quarter, c.city].filter(Boolean).join(', ')], ['Lieu d\'installation', c.installAddr], ['Compte Starlink', c.acc], ['Kit', c.kit], ['N° de série', c.serial], ['Note', c.note]].filter(x => x[1]);
       return { t: `${N}\n` + L.map(x => `${x[0]} : ${x[1]}`).join('\n'), links: [fiche] };
     }
     if (!seeInv() && /facture|doit|reste|impaye|dette|paie|paye|verse|regle|achat|fonds|depot/.test(q)) return 'Votre profil n\'a pas accès aux factures de ce client.';
