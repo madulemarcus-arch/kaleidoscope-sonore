@@ -47,6 +47,24 @@ const { chromium, devices } = require('playwright'); let f = 0; const ok = (n, c
   ok('original message back', await p.evaluate(() => /Matondo mingi/.test(App.voeuxText(App.client('a')))));
   await p.evaluate(() => App.go('settings')); await p.waitForTimeout(150);
   ok('message also editable in Settings', await p.evaluate(() => !!document.getElementById('m_voeux')));
+  // PDF on headed paper with the stamp, like the thank-you
+  const doc = await p.evaluate(() => App.voeuxDoc(App.client('a'), 'logo.png', 'stamp.png'));
+  ok('PDF document: letterhead, VŒUX box, title, client name, stamp', /<table class="hd">/.test(doc) && /VŒUX/.test(doc) && /Vœux de fin d'année/.test(doc) && /Bonne année&nbsp;!/.test(doc) && /Alice Exemple/.test(doc) && /stamp\.png/.test(doc) && /Matondo mingi/.test(doc) && !/\{prenom\}|\{entreprise\}/.test(doc), doc.slice(0, 300));
+  ok('thank-you document unchanged', await p.evaluate(() => { const h = App.thanksDoc(App.client('a'), '', ''); return /REMERCIEMENT/.test(h) && /Merci&nbsp;!/.test(h) && !/VŒUX/.test(h); }));
+  await p.evaluate(() => { delete App.client('a').voeuxAt; delete App.client('b').voeuxAt; App.save(); App.go('voeux'); }); await p.waitForTimeout(150);
+  ok('each client has a PDF button, and « PDF au client suivant »', await p.evaluate(() => !!document.querySelector('#view [data-act=vx_pdf][data-id=a]') && !!document.querySelector('#view [data-act=vx_nextpdf]')));
+  const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 20000 }), p.click('#view [data-act=vx_pdf][data-id=a]')]);
+  ok('PDF made with the client name in the file name', /Voeux/i.test(dl.suggestedFilename()) && /\.pdf$/.test(dl.suggestedFilename()), dl.suggestedFilename());
+  if (process.env.VX_PDF) await dl.saveAs(process.env.VX_PDF);
+  await p.waitForTimeout(200);
+  ok('the PDF counts as greetings sent', await p.evaluate(() => App.voeuxSent(App.client('a'))));
+  // social networks, as in the thank-you: in the WhatsApp text and in the PDF
+  await p.evaluate(() => { App.db.settings.company.socials = { facebook: 'https://facebook.com/exemple', tiktok: 'https://tiktok.com/@exemple' }; App.save(); });
+  const nt = await p.evaluate(() => App.voeuxText(App.client('a')));
+  ok('WhatsApp text ends with the social networks', /Faites un tour sur nos réseaux :\n📘 Facebook : https:\/\/facebook\.com\/exemple\n🎵 TikTok : https:\/\/tiktok\.com\/@exemple$/.test(nt), nt.slice(-200));
+  ok('broadcast copy too', await p.evaluate(() => /Faites un tour sur nos réseaux/.test(App.voeuxText(null))));
+  ok('PDF lists the networks with their logo', await p.evaluate(() => { const h = App.voeuxDoc(App.client('a'), '', ''); return /Faites un tour sur nos réseaux/.test(h) && /facebook\.com\/exemple/.test(h) && /<svg/.test(h); }));
+  if (process.env.VX_PDF2) { await p.evaluate(() => App.go('voeux')); await p.waitForTimeout(150); const [d2] = await Promise.all([p.waitForEvent('download', { timeout: 20000 }), p.click('#view [data-act=vx_pdf][data-id=b]')]); await d2.saveAs(process.env.VX_PDF2); }
   ok('no page errors', !errs.length, errs.join(' | '));
   await b.close(); console.log(f ? `${f} FAILED` : 'ALL PASSED'); process.exit(f ? 1 : 0);
 })();
