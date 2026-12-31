@@ -77,23 +77,26 @@
   App.actions.thx_skip = d => { const c = App.client(d.id); if (!c) return; c.thanksAt = App.today(); App.log(c.id, 'Pas de message de fin de service'); App.save(); App.refresh(); App.toast('Marqué : pas de message'); };
   // the same thank-you as a printable / PDF document in the receipt model: letterhead, client box, text, social links, stamp
   const EMO = '[\\u{1F000}-\\u{1FAFF}\\u{2600}-\\u{27BF}\\uFE0F]+', noEmoji = t => String(t).replace(new RegExp('(\\p{L})\\s*' + EMO + '\\s*(?=\\p{Lu})', 'gu'), '$1,\n\n').replace(new RegExp('\\s*' + EMO, 'gu'), '');
-  App.thanksDoc = (c, logo, stamp) => { const K = App.docKit, e = esc, co = App.db.settings.company, links = App.socialLinks(), nm = App.cname(c);
+  // one letter on headed paper (letterhead, client box, decorated title, text, social links, stamp): the thank-you and the end-of-year greetings
+  const paperDoc = (c, logo, stamp, o) => { const K = App.docKit, e = esc, co = App.db.settings.company, links = App.socialLinks(), nm = App.cname(c);
     const NAVY = '#12365d', ORG = '#d5522f', GOLD = '#e5b044', big = `<b><i style="font-size:17pt;color:${NAVY};letter-spacing:.3px">${e(nm)}</i></b>`;
-    const body = noEmoji(tpl(KINDS[App.thanksKind(c)][0]).replace(/\{(\w+)\}/g, (m, k) => ({ prenom: nm, nom: nm, entreprise: co.name })[k] ?? m));
+    const body = noEmoji(o.tpl.replace(/\{(\w+)\}/g, (m, k) => ({ prenom: nm, nom: nm, entreprise: co.name })[k] ?? m));
     const html = e(body).split(e(nm)).join(big), gm = /^([^\n]*Bonjour[^\n]*)\n+([\s\S]*)$/i.exec(html), greet = gm ? gm[1] : '', rest = gm ? gm[2] : html;
     const corner = pos => `<span style="position:absolute;font-size:16px;line-height:1;color:${GOLD};${pos}">❦</span>`;
     return `<div class="paper" data-fit="1" style="position:relative;background:#fffdf8;box-shadow:0 0 0 12px #fffdf8;outline:2px solid ${GOLD};outline-offset:12px">
       ${corner('top:-9px;left:-9px')}${corner('top:-9px;right:-9px')}${corner('bottom:-9px;left:-9px')}${corner('bottom:-9px;right:-9px')}
       <img class="wm" src="${e(logo || 'logo.png')}" alt="" style="position:absolute;left:50%;top:54%;transform:translate(-50%,-50%);width:62%;max-width:480px;opacity:.07">
       ${K.head(co, logo)}
-      ${K.boxes('REMERCIEMENT', [['Date', App.fdate(App.today())], ['Objet', KINDS[App.thanksKind(c)][2]]], 'CLIENT', [['Nom', `<b><i>${e(nm)}</i></b>`], ['Code Client', e(c.code || '—')], c.phone && ['Téléphone', e(c.phone)]])}
+      ${K.boxes(o.label, [['Date', App.fdate(App.today())], ['Objet', o.objet]], 'CLIENT', [['Nom', `<b><i>${e(nm)}</i></b>`], ['Code Client', e(c.code || '—')], c.phone && ['Téléphone', e(c.phone)]])}
       <div style="text-align:center;margin:0;color:${GOLD};letter-spacing:10px;font-size:12px;line-height:1.4">✦ ✦ ✦</div>
-      <div style="text-align:center;font:italic 700 38px/1.1 'Brush Script MT','Segoe Script','Snell Roundhand',cursive,Georgia,serif;color:${ORG}">Merci&nbsp;!</div>
+      <div style="text-align:center;font:italic 700 38px/1.1 'Brush Script MT','Segoe Script','Snell Roundhand',cursive,Georgia,serif;color:${ORG}">${o.title}</div>
       <div style="margin:4px auto 8px;width:62%;height:2px;background:linear-gradient(90deg,transparent,${GOLD},${ORG},${GOLD},transparent)"></div>
       ${greet ? `<div style="text-align:center;font-size:13pt;line-height:1.5;margin:2px 0 4px;position:relative">${greet}</div>` : ''}<div class="rc" style="text-align:justify;line-height:1.6;white-space:pre-line;font-size:12pt;border-left:none;background:transparent;padding:2px 8px;margin:0 0 6px;position:relative">${rest}</div>
       <div style="text-align:center;color:${GOLD};font-size:15px;line-height:1.2;margin:0 0 6px">❧ ❦ ☙</div>
       ${links.length ? `<div class="rc" style="margin:0 0 8px;padding:8px 12px;font-size:10.5pt;line-height:1.4;position:relative"><b>Faites un tour sur nos réseaux :</b><div style="display:flex;flex-wrap:wrap;margin-top:4px">${links.map(([n, u, k]) => `<div style="width:50%;box-sizing:border-box;padding:2px 6px 2px 0;word-break:break-all">${netLogo(k, 15)}<b>${e(n)}</b> : ${e(u.replace(/^https?:\/\//, ''))}</div>`).join('')}</div></div>` : ''}
       <table class="sg"><tr><td></td><td class="gp"></td><td class="s2"><img src="${e(stamp || 'stamp.png')}" alt=""></td></tr><tr><td></td><td class="gp"></td><td class="ln">${e(co.name)}</td></tr></table>${K.foot(stamp, true)}</div>`; };
+  App.thanksDoc = (c, logo, stamp) => paperDoc(c, logo, stamp, { tpl: tpl(KINDS[App.thanksKind(c)][0]), label: 'REMERCIEMENT', objet: KINDS[App.thanksKind(c)][2], title: 'Merci&nbsp;!' });
+  App.voeuxDoc = (c, logo, stamp) => paperDoc(c, logo, stamp, { tpl: tpl('voeux'), label: 'VŒUX', objet: 'Vœux de fin d\'année', title: 'Bonne année&nbsp;!' });
   const thxName = c => App.docName(App.cname(c), 'Remerciement');
   App.actions.thx_print = async d => { const c = App.client(d.id); if (!c) return; App.thanksMark(c); App.save(); App.close(); App.docKit.print(thxName(c), App.thanksDoc(c, await App.docKit.logoData(), await App.docKit.stampData())); App.refresh(); };
   App.actions.thx_pdf = async d => { const c = App.client(d.id); if (!c) return; App.thanksMark(c); App.save(); App.close(); await App.sharePdf(thxName(c) + '.pdf', App.thanksDoc(c, await App.docKit.logoData(), await App.docKit.stampData())); App.refresh(); };
@@ -117,7 +120,8 @@
   App.voeuxSent = c => !!c.voeuxAt && c.voeuxAt >= App.voeuxStart();
   App.voeuxText = c => { const co = App.db.settings.company, n = c ? (c.first || App.cname(c)) : '';
     const t = tpl('voeux').replace(/\{(\w+)\}/g, (m, k) => ({ prenom: n, nom: c ? App.cname(c) : '', entreprise: co.name || '' })[k] ?? m);
-    return c ? t : t.replace(/Bonjour\s+,/, 'Bonjour,'); };
+    const links = App.socialLinks(), nets = links.length ? '\n\nFaites un tour sur nos réseaux :\n' + links.map(([nm, u, k]) => `${EMOJI[k]} ${nm} : ${u}`).join('\n') : '';
+    return (c ? t : t.replace(/Bonjour\s+,/, 'Bonjour,')) + nets; };
   // one entry per phone number (a payer's several kits share the same phone): the first client by name keeps it
   App.voeuxList = () => { const seen = new Set(), dig = p => String(p || '').replace(/\D/g, '').slice(-9);
     return App.db.clients.filter(c => c.phone && dig(c.phone).length >= 6).sort((a, b) => App.cname(a).localeCompare(App.cname(b))).filter(c => { const k = dig(c.phone); if (seen.has(k)) return false; seen.add(k); return true; }); };
@@ -134,15 +138,19 @@
           <small class="mut">Touchez « 💬 WhatsApp » : le message s'ouvre déjà écrit avec le prénom du client, il ne reste qu'à l'envoyer. Les clients ayant le même numéro ne sont comptés qu'une fois.</small></div>
         <details class="fold"><summary>✉️ Le message</summary><div style="white-space:pre-wrap;background:var(--card2,#f3f5f8);border-radius:12px;padding:12px;margin:8px 0">${esc(App.voeuxText(all[0] || null))}</div>
           <div class="bar"><button class="btn sm sec" data-act="vx_edit">✏️ Modifier le message</button><button class="btn sm sec" data-act="copy" data-t="${esc(App.voeuxText(null))}">📋 Copier (liste de diffusion)</button></div></details>
-        ${all.length > sent.length ? '<div class="bar"><button class="btn" data-act="vx_next">▶️ Envoyer au client suivant</button></div>' : ''}
+        ${all.length > sent.length ? '<div class="bar"><button class="btn" data-act="vx_next">▶️ Envoyer au client suivant</button><button class="btn sec" data-act="vx_nextpdf">📤 PDF au client suivant</button></div>' : ''}
         <div class="chips">${F3.map(([k, t, n]) => `<button class="chip ${vst.f === k ? 'on' : ''}" data-act="vx_f" data-f="${k}">${t} (${n})</button>`).join('')}</div>
         <div class="search" style="margin:8px 0"><input id="vx_q" placeholder="Chercher un client ou un numéro…" value="${esc(vst.q)}" autocomplete="off"></div>
-        ${l.length ? `<div class="list">${l.map(c => { const ok = App.voeuxSent(c); return `<div class="item" style="${ok ? 'opacity:.65' : ''}"><span class="avatar ${ok ? 'ok' : ''}">${ok ? '✅' : esc(App.initials(c))}</span><div class="grow"><b>${esc(App.cname(c))}</b><small>${esc(c.phone)}${ok ? ' · envoyé le ' + App.fdate(c.voeuxAt) : ''}</small></div>${ok ? `<button class="btn sm sec" data-act="vx_undo" data-id="${c.id}">Annuler</button>` : ''}<button class="btn sm${ok ? ' sec' : ''}" data-act="vx_send" data-id="${c.id}">💬 WhatsApp</button></div>`; }).join('')}</div>`
+        ${l.length ? `<div class="list">${l.map(c => { const ok = App.voeuxSent(c); return `<div class="item" style="${ok ? 'opacity:.65' : ''}"><span class="avatar ${ok ? 'ok' : ''}">${ok ? '✅' : esc(App.initials(c))}</span><div class="grow"><b>${esc(App.cname(c))}</b><small>${esc(c.phone)}${ok ? ' · envoyé le ' + App.fdate(c.voeuxAt) : ''}</small></div>${ok ? `<button class="btn sm sec" data-act="vx_undo" data-id="${c.id}">Annuler</button>` : ''}<button class="btn sm${ok ? ' sec' : ''}" data-act="vx_send" data-id="${c.id}">💬 WhatsApp</button><button class="btn sm sec" data-act="vx_pdf" data-id="${c.id}" title="PDF avec en-tête et sceau" aria-label="PDF avec en-tête et sceau">📄 PDF</button></div>`; }).join('')}</div>`
           : `<div class="empty">${!all.length ? 'Aucun client avec un numéro de téléphone.' : vst.f === 'todo' ? '🎉 Tous les clients ont reçu vos vœux !' : 'Aucun client ici.'}</div>`}`
     };
   };
   const vxMark = c => { c.voeuxAt = App.today(); App.log(c.id, 'Vœux de fin d\'année envoyés'); App.save(); };
-  App.actions.vx_send = d => { const c = App.client(d.id); if (!c || !c.phone) return App.toast('Pas de numéro de téléphone'); window.open(App.waUrl(c.phone, App.voeuxText(c)), '_blank', 'noopener'); vxMark(c); App.refresh(); App.toast('Vœux ouverts dans WhatsApp : ' + App.cname(c)); };
+  App.actions.vx_send = d => { const c = App.client(d.id); if (!c || !c.phone) return App.toast('Pas de numéro de téléphone'); window.open(App.waUrl(c.phone, App.voeuxText(c)), '_blank', 'noopener'); vxMark(c); if (App.close) App.close(); App.refresh(); App.toast('Vœux ouverts dans WhatsApp : ' + App.cname(c)); };
+  const vxName = c => App.docName(App.cname(c), 'Voeux');
+  App.actions.vx_pdf = async d => { const c = App.client(d.id); if (!c) return; vxMark(c); App.close(); await App.sharePdf(vxName(c) + '.pdf', App.voeuxDoc(c, await App.docKit.logoData(), await App.docKit.stampData())); App.refresh(); };
+  App.actions.vx_print = async d => { const c = App.client(d.id); if (!c) return; vxMark(c); App.close(); App.docKit.print(vxName(c), App.voeuxDoc(c, await App.docKit.logoData(), await App.docKit.stampData())); App.refresh(); };
+  App.actions.vx_nextpdf = () => { const c = App.voeuxList().find(x => !App.voeuxSent(x)); if (!c) return App.toast('Tous les clients ont reçu vos vœux'); App.actions.vx_pdf({ id: c.id }); };
   App.actions.vx_next = () => { const c = App.voeuxList().find(x => !App.voeuxSent(x)); if (!c) return App.toast('Tous les clients ont reçu vos vœux'); App.actions.vx_send({ id: c.id }); };
   App.actions.vx_undo = d => { const c = App.client(d.id); if (!c) return; delete c.voeuxAt; App.save(); App.refresh(); };
   App.actions.vx_f = d => { vst.f = d.f; App.refresh(); };
