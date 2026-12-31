@@ -13,9 +13,10 @@
     merci: "Bonjour {prenom} 😊 Merci d'avoir choisi {entreprise} ! Votre service est en place : profitez-en pleinement. Et si vous avez la moindre question ou le moindre souci, écrivez-nous, nous sommes là pour vous. À très bientôt ! {entreprise}",
     merci_achat: "Bonjour {prenom} 😊 Merci pour votre achat chez {entreprise} ! Nous espérons que votre matériel vous donnera entière satisfaction. Si vous avez la moindre question ou le moindre souci, écrivez-nous : nous sommes là pour vous. À très bientôt ! {entreprise}",
     merci_abo: "Bonjour {prenom} 😊 Merci de nous faire confiance pour votre abonnement chez {entreprise} ! Votre connexion est active : profitez-en pleinement. Si vous avez la moindre question ou le moindre souci, écrivez-nous, nous sommes là pour vous. À très bientôt ! {entreprise}",
+    voeux: "Bonjour {prenom},\n\nEn cette fin d'année, toute l'équipe {entreprise} tient à vous dire merci pour votre confiance.\n\nVous n'avez pas été seulement un client. Vous avez été un partenaire. Par votre choix, vos conseils et votre fidélité, vous avez apporté votre pierre à l'édifice CISPOLstore.\n\nCet édifice est aussi le vôtre, et nous continuerons à le bâtir avec vous.\n\nMatondo mingi ! Bonne et heureuse année 2027, à vous et à votre famille. 🙏\n\nL'équipe {entreprise}",
     merci_install: "Bonjour {prenom} 😊 Merci d'avoir confié votre installation à {entreprise} ! Elle est terminée : profitez-en pleinement. Pour tout réglage ou toute question, écrivez-nous, nous sommes là pour vous. À très bientôt ! {entreprise}"
   };
-  const LABEL = { actif: 'Abonnement bientôt expiré', sursis: 'Période de sursis', inactif: 'Abonnement inactif', penalite: 'Pénalité à payer', impaye: 'Facture impayée', don: 'Rappel · kit offert (au bénéficiaire)', groupe: 'Rappel · groupe de kits (au payeur)', merci: 'Remerciement · service complet (kit + installation + abonnement)', merci_achat: 'Remerciement · achat de matériel', merci_abo: 'Remerciement · abonnement (payé chez nous)', merci_install: 'Remerciement · installation' };
+  const LABEL = { actif: 'Abonnement bientôt expiré', sursis: 'Période de sursis', inactif: 'Abonnement inactif', penalite: 'Pénalité à payer', impaye: 'Facture impayée', don: 'Rappel · kit offert (au bénéficiaire)', groupe: 'Rappel · groupe de kits (au payeur)', merci: 'Remerciement · service complet (kit + installation + abonnement)', merci_achat: 'Remerciement · achat de matériel', merci_abo: 'Remerciement · abonnement (payé chez nous)', merci_install: 'Remerciement · installation', voeux: 'Vœux de fin d\'année (à tous les clients)' };
   const tpl = k => (App.db.settings.msgs && App.db.settings.msgs[k]) || DEFAULT[k];
   // the thank-you depends on what the client got: a purchase (matériel), an installation, or the complete service (managed client)
   const KINDS = { achat: ['merci_achat', '🛒 Achat / vente', 'Merci pour votre achat'], install: ['merci_install', '🔧 Installation', 'Installation terminée'], complet: ['merci', '📡 Service complet', 'Fin de service'], abonnement: ['merci_abo', '📶 Abonnement', 'Merci pour votre abonnement'] };
@@ -109,6 +110,45 @@
     const co = App.db.settings.company, v = { prenom: (c && c.first) || App.cname(c), nom: App.cname(c), montant: App.fmt(p.amount, p.currency), motif: p.reason, date: App.fdate(p.date), entreprise: co.name };
     return tpl('penalite').replace(/\{(\w+)\}/g, (m, k) => k in v ? v[k] : m);
   };
+
+  // ---------- End-of-year greetings: one WhatsApp message per client, with the list of those already greeted ----------
+  // the season starts on 1 November: a message sent from then on (until next November) counts as sent this year
+  App.voeuxStart = () => { const t = App.today(), y = +t.slice(0, 4); return +t.slice(5, 7) >= 11 ? `${y}-11-01` : `${y - 1}-11-01`; };
+  App.voeuxSent = c => !!c.voeuxAt && c.voeuxAt >= App.voeuxStart();
+  App.voeuxText = c => { const co = App.db.settings.company, n = c ? (c.first || App.cname(c)) : '';
+    const t = tpl('voeux').replace(/\{(\w+)\}/g, (m, k) => ({ prenom: n, nom: c ? App.cname(c) : '', entreprise: co.name || '' })[k] ?? m);
+    return c ? t : t.replace(/Bonjour\s+,/, 'Bonjour,'); };
+  // one entry per phone number (a payer's several kits share the same phone): the first client by name keeps it
+  App.voeuxList = () => { const seen = new Set(), dig = p => String(p || '').replace(/\D/g, '').slice(-9);
+    return App.db.clients.filter(c => c.phone && dig(c.phone).length >= 6).sort((a, b) => App.cname(a).localeCompare(App.cname(b))).filter(c => { const k = dig(c.phone); if (seen.has(k)) return false; seen.add(k); return true; }); };
+  const vst = { f: 'todo', q: '' };
+  App.views.voeux = p => {
+    if (p && p.f) vst.f = p.f;
+    const all = App.voeuxList(), sent = all.filter(App.voeuxSent), nz = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''), q = nz(vst.q).trim();
+    const l = all.filter(c => vst.f === 'all' || (vst.f === 'sent') === App.voeuxSent(c)).filter(c => !q || nz([App.cname(c), c.phone].join(' ')).includes(q));
+    const pc = all.length ? Math.round(sent.length * 100 / all.length) : 0, F3 = [['todo', 'À envoyer', all.length - sent.length], ['sent', '✅ Envoyés', sent.length], ['all', 'Tous', all.length]];
+    return {
+      title: 'Vœux de fin d\'année', back: 'more', nav: 'more',
+      html: `<div class="card"><div class="spread"><b>🎉 ${sent.length} / ${all.length} client(s) remercié(s)</b><span class="pill ${pc === 100 ? 'ok' : ''}">${pc} %</span></div>
+          <div style="height:8px;border-radius:6px;background:var(--line,#e6e8ee);margin:8px 0 4px;overflow:hidden"><div style="height:100%;width:${pc}%;background:linear-gradient(90deg,#e5b044,#d5522f)"></div></div>
+          <small class="mut">Touchez « 💬 WhatsApp » : le message s'ouvre déjà écrit avec le prénom du client, il ne reste qu'à l'envoyer. Les clients ayant le même numéro ne sont comptés qu'une fois.</small></div>
+        <details class="fold"><summary>✉️ Le message</summary><div style="white-space:pre-wrap;background:var(--card2,#f3f5f8);border-radius:12px;padding:12px;margin:8px 0">${esc(App.voeuxText(all[0] || null))}</div>
+          <div class="bar"><button class="btn sm sec" data-act="vx_edit">✏️ Modifier le message</button><button class="btn sm sec" data-act="copy" data-t="${esc(App.voeuxText(null))}">📋 Copier (liste de diffusion)</button></div></details>
+        ${all.length > sent.length ? '<div class="bar"><button class="btn" data-act="vx_next">▶️ Envoyer au client suivant</button></div>' : ''}
+        <div class="chips">${F3.map(([k, t, n]) => `<button class="chip ${vst.f === k ? 'on' : ''}" data-act="vx_f" data-f="${k}">${t} (${n})</button>`).join('')}</div>
+        <div class="search" style="margin:8px 0"><input id="vx_q" placeholder="Chercher un client ou un numéro…" value="${esc(vst.q)}" autocomplete="off"></div>
+        ${l.length ? `<div class="list">${l.map(c => { const ok = App.voeuxSent(c); return `<div class="item" style="${ok ? 'opacity:.65' : ''}"><span class="avatar ${ok ? 'ok' : ''}">${ok ? '✅' : esc(App.initials(c))}</span><div class="grow"><b>${esc(App.cname(c))}</b><small>${esc(c.phone)}${ok ? ' · envoyé le ' + App.fdate(c.voeuxAt) : ''}</small></div>${ok ? `<button class="btn sm sec" data-act="vx_undo" data-id="${c.id}">Annuler</button>` : ''}<button class="btn sm${ok ? ' sec' : ''}" data-act="vx_send" data-id="${c.id}">💬 WhatsApp</button></div>`; }).join('')}</div>`
+          : `<div class="empty">${!all.length ? 'Aucun client avec un numéro de téléphone.' : vst.f === 'todo' ? '🎉 Tous les clients ont reçu vos vœux !' : 'Aucun client ici.'}</div>`}`
+    };
+  };
+  const vxMark = c => { c.voeuxAt = App.today(); App.log(c.id, 'Vœux de fin d\'année envoyés'); App.save(); };
+  App.actions.vx_send = d => { const c = App.client(d.id); if (!c || !c.phone) return App.toast('Pas de numéro de téléphone'); window.open(App.waUrl(c.phone, App.voeuxText(c)), '_blank', 'noopener'); vxMark(c); App.refresh(); App.toast('Vœux ouverts dans WhatsApp : ' + App.cname(c)); };
+  App.actions.vx_next = () => { const c = App.voeuxList().find(x => !App.voeuxSent(x)); if (!c) return App.toast('Tous les clients ont reçu vos vœux'); App.actions.vx_send({ id: c.id }); };
+  App.actions.vx_undo = d => { const c = App.client(d.id); if (!c) return; delete c.voeuxAt; App.save(); App.refresh(); };
+  App.actions.vx_f = d => { vst.f = d.f; App.refresh(); };
+  App.actions.vx_edit = () => App.modal('Message des vœux', `${F.area('vx_t', 'Message ({prenom} et {entreprise} sont remplacés)', tpl('voeux'), 'rows="12"')}<button type="button" class="btn sm sec" id="vx_reset">Remettre le message d'origine</button>`, () => { const S = App.db.settings; S.msgs = { ...(S.msgs || {}), voeux: App.v('vx_t').trim() || DEFAULT.voeux }; App.save(); App.toast('Message enregistré'); App.refresh(); }, 'Enregistrer');
+  document.addEventListener('click', e => { if (e.target && e.target.id === 'vx_reset') { const t = document.getElementById('vx_t'); if (t) t.value = DEFAULT.voeux; } });
+  document.addEventListener('input', e => { if (e.target && e.target.id === 'vx_q') { vst.q = e.target.value; const pos = e.target.selectionStart; App.refresh(); const n = document.getElementById('vx_q'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } } });
 
   // ---------- List of clients to remind ----------
   const recent = c => c.lastRemind && App.diff(c.lastRemind, App.today()) <= 2;
