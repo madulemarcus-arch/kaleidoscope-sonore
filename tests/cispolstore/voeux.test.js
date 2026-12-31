@@ -65,6 +65,17 @@ const { chromium, devices } = require('playwright'); let f = 0; const ok = (n, c
   ok('broadcast copy too', await p.evaluate(() => /Faites un tour sur nos réseaux/.test(App.voeuxText(null))));
   ok('PDF lists the networks with their logo', await p.evaluate(() => { const h = App.voeuxDoc(App.client('a'), '', ''); return /Faites un tour sur nos réseaux/.test(h) && /facebook\.com\/exemple/.test(h) && /<svg/.test(h); }));
   if (process.env.VX_PDF2) { await p.evaluate(() => App.go('voeux')); await p.waitForTimeout(150); const [d2] = await Promise.all([p.waitForEvent('download', { timeout: 20000 }), p.click('#view [data-act=vx_pdf][data-id=b]')]); await d2.saveAs(process.env.VX_PDF2); }
+  // in the client file, next to the thank-you (💛 Merci tab)
+  await p.evaluate(() => { delete App.client('a').voeuxAt; App.save(); App.go('client', { id: 'a', tab: 'thx' }); }); await p.waitForTimeout(200);
+  let ft = await p.textContent('#view');
+  ok('client file Merci tab: greetings card with message and buttons', /Vœux de fin d'année/.test(ft) && /Pas encore envoyés/.test(ft) && await p.evaluate(() => ['vx_send', 'vx_pdf', 'vx_print'].every(a => !!document.querySelector(`#view [data-act=${a}][data-id=a]`))), ft.slice(0, 300));
+  ok('the thank-you is still there', /Message de fin de service/.test(ft));
+  await p.click('#view [data-act=vx_send][data-id=a]'); await p.waitForTimeout(150); ft = await p.textContent('#view');
+  ok('sending from the client file marks it and shows the date', /Envoyés le/.test(ft) && await p.evaluate(() => App.voeuxSent(App.client('a'))));
+  // the 💛 Merci window (button at the top of the client file) also offers the greetings
+  await p.evaluate(() => App.thanksPreview(App.client('b'))); await p.waitForTimeout(150);
+  ok('Merci window: greetings WhatsApp, PDF and print buttons', await p.evaluate(() => ['vx_send', 'vx_pdf', 'vx_print'].every(a => !!document.querySelector(`#dlg [data-act=${a}][data-id=b]`)) && !!document.querySelector('#dlg [data-act=thx_pdf]')));
+  await p.evaluate(() => App.close());
   ok('no page errors', !errs.length, errs.join(' | '));
   await b.close(); console.log(f ? `${f} FAILED` : 'ALL PASSED'); process.exit(f ? 1 : 0);
 })();
